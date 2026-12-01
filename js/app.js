@@ -495,7 +495,8 @@
   }, { passive: false });
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   // iPhoneのSafariで、図面の上の指の動きがページのスクロールや拡大に使われないようにする
-  $('#stage').addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+  // 展開図・見積・パース・寸法チェックの一覧は、指でスクロールできるようにする
+  $('#stage').addEventListener('touchmove', (e) => { if (!e.target.closest('.elev, .issues')) e.preventDefault(); }, { passive: false });
 
   function startGesture() {
     const pts = [...pointers.values()];
@@ -2472,7 +2473,69 @@
     const size = bd.x0 !== null && bd.x1 !== null && bd.y0 !== null && bd.y1 !== null ? `内法 ${Math.round(bd.x1 - bd.x0)}×${Math.round(bd.y1 - bd.y0)}mm  ` : '';
     $('#elev-info').textContent = `${size}CH ${Math.round(r.sh.CH)}mm  縮尺 1/${r.sh.S}${miss.length ? `  ※${miss.join('・')}の壁が見つかりません` : ''}`;
     box.innerHTML = r.sh.svg.replace(/ width="\d+mm" height="\d+mm"/, '');
+    if (elevShown !== r.room.id) { elevShown = r.room.id; elevZoom = 1; box.scrollTo(0, 0); }
+    layoutElev();
   }
+  // ---------- 展開図の拡大・縮小・移動(倍率1=用紙全体が画面に収まる) ----------
+  let elevZoom = 1, elevShown = null;
+  function layoutElev() {
+    const box = $('#elev-sheet'), svg = box.querySelector('svg');
+    if (!svg || !box.clientWidth) return;
+    const vb = svg.viewBox.baseVal, cs = getComputedStyle(box);
+    const w = box.offsetWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const h = box.offsetHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    svg.style.width = `${Math.max(100, Math.min(w, h * vb.width / vb.height) * elevZoom)}px`;
+  }
+  // 図面上の点(0〜1の割合)を、画面の指定の位置に合わせて倍率を変える
+  function elevPoint(x, y) {
+    const r = $('#elev-sheet svg')?.getBoundingClientRect();
+    return r ? { fx: (x - r.left) / r.width, fy: (y - r.top) / r.height } : null;
+  }
+  function zoomElev(z, at, x, y) {
+    const box = $('#elev-sheet'), svg = box.querySelector('svg');
+    if (!svg || !at) return;
+    elevZoom = Math.min(8, Math.max(1, z));
+    layoutElev();
+    const r = svg.getBoundingClientRect();
+    box.scrollLeft += r.left + at.fx * r.width - x;
+    box.scrollTop += r.top + at.fy * r.height - y;
+  }
+  (function bindElevGesture() {
+    const box = $('#elev-sheet'), pts = new Map();
+    let g = null, moved = false;
+    const mid = () => {
+      const [a, b] = [...pts.values()];
+      return b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) } : { x: a.x, y: a.y, d: 0 };
+    };
+    const start = () => { const m = mid(); g = { ...m, zoom: elevZoom, at: elevPoint(m.x, m.y) }; };
+    box.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.isPrimary) { pts.clear(); moved = false; }
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size > 1) moved = true;
+      start();
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const m = mid();
+      if (pts.size === 1 && !moved && Math.hypot(m.x - g.x, m.y - g.y) < 8) return;
+      moved = true;
+      zoomElev(pts.size > 1 && g.d > 0 ? g.zoom * (m.d / g.d) : elevZoom, g.at, m.x, m.y);
+    });
+    const end = (e) => { if (pts.delete(e.pointerId) && pts.size) start(); };
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    // 動かしたあとの指を離した動きは、壁のタップにしない
+    box.addEventListener('click', (e) => { if (moved) { moved = false; e.stopPropagation(); } }, true);
+    // PC: Ctrl+ホイール、トラックパッドの2本指の開閉
+    box.addEventListener('wheel', (e) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      zoomElev(elevZoom * Math.exp(-e.deltaY * 0.01), elevPoint(e.clientX, e.clientY), e.clientX, e.clientY);
+    }, { passive: false });
+    window.addEventListener('resize', () => { if (st.view === 'elev') layoutElev(); });
+  })();
   function setView(v) {
     st.view = v;
     $$('#view-switch button').forEach((x) => x.classList.toggle('on', x.dataset.view === v));
@@ -2481,7 +2544,7 @@
     $('#elev').classList.toggle('hidden', v !== 'elev');
     $('#est').classList.toggle('hidden', v !== 'est');
     $('#pers').classList.toggle('hidden', v !== 'pers');
-    if (v === 'elev') { st.temp = null; renderElev(); }
+    if (v === 'elev') { st.temp = null; elevShown = null; renderElev(); }
     else if (v === 'est') { st.temp = null; NZ.bindEstimate(); NZ.renderEstimate(); }
     else if (v === 'pers') { st.temp = null; openPers(); }
     else { renderAll(); fitView(); }
@@ -2502,6 +2565,11 @@
   $('#elev-room').addEventListener('change', (ev) => { st.elevRoom = ev.target.value; st.sel = null; renderElev(); });
   $('#elev').addEventListener('click', (ev) => {
     const act = ev.target.closest('[data-ev]')?.dataset.ev;
+    if (act && act[0] === 'z') {
+      const r = $('#elev-sheet').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      zoomElev(act === 'zfit' ? 1 : elevZoom * (act === 'zin' ? 1.4 : 1 / 1.4), elevPoint(x, y), x, y);
+      return;
+    }
     if (act) {
       const r = elevSheet();
       if (!r) { toast('展開図にする部屋がありません'); return; }

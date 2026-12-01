@@ -383,6 +383,10 @@ label.chk input { width: 24px; height: 24px; accent-color: var(--shu); }
 .elev-info { font-size: 13px; color: var(--muted); }
 .elev-sheet { flex: 1; overflow: auto; padding: 16px; -webkit-overflow-scrolling: touch; }
 .elev-sheet svg { display: block; width: 100%; max-width: 1400px; height: auto; margin: 0 auto; background: #fff; box-shadow: 0 6px 22px rgba(31,42,55,.14); border-radius: 4px; }
+#elev-sheet { touch-action: none; min-height: 0; cursor: grab; }
+#elev-sheet svg { max-width: none; }
+.elev-zoom { display: inline-flex; gap: 4px; }
+.elev-bar .elev-zoom button { min-width: 48px; padding: 0 12px; }
 .elev-sheet .ev-hit { cursor: pointer; }
 .elev-sheet .ev-hit:hover { fill-opacity: .85; stroke: var(--shu); }
 .elev-empty { max-width: 560px; margin: 40px auto; background: #fff; border-radius: 20px; padding: 22px 26px; line-height: 1.75; border: 1px solid var(--line); }
