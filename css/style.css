@@ -387,6 +387,45 @@ label.chk input { width: 24px; height: 24px; accent-color: var(--shu); }
 .elev-sheet .ev-hit:hover { fill-opacity: .85; stroke: var(--shu); }
 .elev-empty { max-width: 560px; margin: 40px auto; background: #fff; border-radius: 20px; padding: 22px 26px; line-height: 1.75; border: 1px solid var(--line); }
 
+/* ---- パース ---- */
+.pers { touch-action: auto; }
+.pers-group { display: inline-flex; gap: 3px; flex-wrap: wrap; }
+.elev-bar .pers-group button { padding: 0 12px; }
+.elev-bar .pers-group button.on { background: var(--ink); color: #fff; }
+.pers-body { flex: 1; min-height: 0; display: flex; }
+.pers-stage { flex: 1; min-width: 0; min-height: 0; position: relative; display: grid; place-items: center; overflow: hidden; }
+.pers-stage canvas { display: block; border-radius: 6px; box-shadow: 0 6px 22px rgba(31,42,55,.18); touch-action: none; cursor: grab; background: #E9E4DA; }
+.pers-stage .elev-empty { position: absolute; left: 16px; right: 16px; top: 0; }
+.pers-note { position: absolute; right: 10px; bottom: 6px; font-size: 12px; color: var(--muted); pointer-events: none; }
+.pers-panel { width: 330px; flex: none; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 8px 12px 30px; -webkit-overflow-scrolling: touch; }
+.pers-panel details { border-bottom: 1px solid var(--kinari-2); padding: 4px 0; }
+.pers-panel summary { cursor: pointer; font-weight: 800; padding: 10px 0; display: flex; gap: 8px; align-items: center; }
+.pers-panel summary small { margin-left: auto; font-weight: 400; font-size: 12px; color: var(--muted); text-align: right; }
+.pers-sec { padding-bottom: 10px; display: flex; flex-direction: column; gap: 8px; }
+.pers-panel select, .pers-panel input[type=text] { min-height: 44px; border: 1.5px solid var(--line); border-radius: 10px; padding: 0 8px; background: #fff; color: var(--ink); font-size: 16px; width: 100%; min-width: 0; }
+.pers-sw { display: flex; flex-wrap: wrap; gap: 6px; }
+.pers-sw button { width: 40px; height: 40px; border-radius: 10px; border: 1px solid rgba(31,42,55,.25); cursor: pointer; padding: 0; }
+.pers-sw button.on { outline: 3px solid var(--shu); outline-offset: 1px; }
+.pers-sw input[type=color] { width: 40px; height: 40px; border: 0; padding: 0; background: none; cursor: pointer; }
+.pers-prod { display: flex; gap: 6px; }
+.pers-prod select { flex: 0 0 46%; }
+.pers-check { display: flex; gap: 8px; align-items: center; min-height: 40px; font-weight: 700; }
+.pers-check input { width: 22px; height: 22px; }
+.pers-panel .pers-wide { border: 1.5px dashed var(--shu); color: var(--shu-dark); background: transparent; border-radius: 12px; min-height: 46px; cursor: pointer; font-weight: 700; margin-top: 12px; width: 100%; }
+@media (max-width: 900px) {
+  .pers-body { flex-direction: column; }
+  .pers-stage { flex: 0 0 48%; }
+  .pers-panel { width: auto; flex: 1; border-left: 0; border-top: 1px solid var(--line); }
+  .pers .elev-bar { gap: 5px; padding: 6px 8px; }
+  .pers .elev-bar button, .pers .elev-bar select { height: 40px; }
+  .pers .elev-bar .spacer { display: none; }
+}
+@media (max-width: 640px) {
+  .pers .room-pick { font-size: 13px; }
+  .pers .elev-bar button, .pers .elev-bar select { height: 36px; font-size: 13px; border-radius: 10px; }
+  .elev-bar .pers-group button, .pers .elev-bar > button { padding: 0 8px; }
+}
+
 /* ---- 印刷 ---- */
 #print-area { display: none; }
 @media print {

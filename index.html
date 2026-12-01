@@ -43,6 +43,7 @@
       <div class="seg-switch view-tabs" id="view-switch">
         <button data-view="plan" class="on"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 12h7v8M14 4v6h6"/></svg><span>平面図</span></button>
         <button data-view="elev"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 20V8h14v12"/><rect x="8" y="12" width="4" height="8"/><rect x="14" y="11" width="3" height="3"/></svg><span>展開図</span></button>
+        <button data-view="pers" data-pers><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg><span>パース</span></button>
         <button data-view="est"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>見積</span></button>
       </div>
       <div class="spacer"></div>
@@ -94,6 +95,22 @@
           </div>
         </div>
       </div>
+      <section id="pers" class="elev pers hidden">
+        <div class="elev-bar">
+          <label class="room-pick">部屋 <select id="pers-room"></select></label>
+          <span class="pers-group" id="pers-views">
+            <button data-pv="corner" class="on">斜め</button><button data-pv="A">A面</button><button data-pv="B">B面</button><button data-pv="C">C面</button><button data-pv="D">D面</button><button data-pv="top">見下ろし</button>
+          </span>
+          <span class="pers-group" id="pers-time"><button data-pt="day" class="on">昼</button><button data-pt="night">夜</button></span>
+          <span class="spacer"></span>
+          <button data-pa="png">画像を保存</button>
+          <button data-pa="print" class="primary">印刷・PDF</button>
+        </div>
+        <div class="pers-body">
+          <div class="pers-stage" id="pers-stage"><canvas id="pers-cv"></canvas><div id="pers-msg" class="elev-empty hidden"></div><div class="pers-note">色・柄はイメージです</div></div>
+          <aside class="pers-panel" id="pers-panel"></aside>
+        </div>
+      </section>
       <section id="est" class="elev est hidden">
         <div class="elev-bar"><b class="bar-title">仕上表・概算見積</b><span class="spacer"></span>
           <button data-a="csv">Excel用に保存</button>
@@ -150,8 +167,10 @@
       <div class="drawer-head"><img src="icon.svg" alt="" class="drawer-logo"><span><b>NAZORI<em>ZU</em></b><small>指でなぞって、内装図面</small></span></div>
       <div class="menu-group">図面</div>
       <button data-act="projects">図面一覧・新しく作る</button>
+      <button data-act="sample">サンプル図面を開く(架空の間取り)</button>
       <button data-act="title">図面の名前・表題欄</button>
       <button data-act="elevation">展開図を見る</button>
+      <button data-act="pers" data-pers>パース(仕上がりイメージ)を見る</button>
       <div class="menu-group">下図(間取り図)</div>
       <button data-act="load-image">間取り図を撮る・読み込む</button>
       <button data-act="underlay">下図の見え方</button>
@@ -193,6 +212,7 @@
   <script src="js/estimate.js"></script>
   <script src="js/dxf.js"></script>
   <script src="js/ai.js"></script>
+  <script src="js/sample.js"></script>
   <script src="js/app.js"></script>
   <script src="js/photomeasure.js"></script>
 </body>

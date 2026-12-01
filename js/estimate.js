@@ -47,7 +47,7 @@
         floorsByType[fl.type] = (floorsByType[fl.type] || 0) + a;
         usedFloor.add(fl.id);
       }
-      rooms.push({ id: room.id, name: room.label || room.name, complete, missing, floorArea, ceilArea: floorArea, wallArea, perimeter, baseboard: Math.max(0, perimeter - doorW), crown: perimeter, CH: ef.CH, floors });
+      rooms.push({ id: room.id, ids: room.ids, pers: complete ? NZ.persOf(p, room) : null, windows: complete && NZ.persOf(p, room) ? NZ.persWindows(p, room) : [], name: room.label || room.name, complete, missing, floorArea, ceilArea: floorArea, wallArea, perimeter, baseboard: Math.max(0, perimeter - doorW), crown: perimeter, CH: ef.CH, floors });
     }
     // 部屋に入っていない床の範囲は、囲んだ範囲そのままの面積(壁芯までの範囲のため、やや大きめ)
     let floorOutside = 0;
@@ -80,6 +80,35 @@
     if (sum('crown') > 0) rows.push({ key: 'crown', cat: '造作', name: '廻り縁', unit: 'm', qty: m(sum('crown')) });
     for (const [t, n] of Object.entries(q.segs)) rows.push({ key: 'seg:' + t, cat: '建具', name: (NZ.SEG_TYPES[t] || {}).label || t, unit: '箇所', qty: n });
     for (const [t, n] of Object.entries(q.fixtures)) rows.push({ key: 'fix:' + t, cat: NZ.fixtureCat(t) === 'built' ? '造作家具' : '設備', name: (NZ.FIXTURE_TYPES[t] || {}).label || t, unit: '台', qty: n });
+    // パースで選んだ品番を、品番欄の既定値にする。カーテン・照明は行を追加する
+    const prod = (list) => [...new Set(list.map(NZ.persProduct).filter(Boolean))].join(' / ');
+    const withPers = q.rooms.filter((r) => r.pers);
+    for (const row of rows) {
+      let list = [];
+      if (row.key === 'wall') list = withPers.flatMap((r) => [r.pers.wall, ...Object.values(r.pers.faces || {})]);
+      else if (row.key === 'ceil') list = withPers.map((r) => r.pers.ceil);
+      else if (row.key === 'baseboard') list = withPers.map((r) => r.pers.base);
+      else if (row.key.startsWith('floor:')) list = withPers.filter((r) => r.floors[row.key.slice(6)]).map((r) => r.pers.floor);
+      const t = prod(list);
+      if (t) row.model = t;
+    }
+    const curtains = {}, lights = {};
+    for (const r of withPers) {
+      for (const w of r.windows) {
+        const c = (r.pers.curtains || {})[w.key];
+        if (!c || !NZ.PERS_CURTAINS[c.type]) continue;
+        (curtains[c.type] = curtains[c.type] || []).push(c);
+      }
+      const l = r.pers.lights || {};
+      for (const k of Object.keys(NZ.PERS_LIGHTS)) {
+        const n = +l[k] || 0;
+        if (!n) continue;
+        const x = (lights[k] = lights[k] || { n: 0, list: [] });
+        x.n += n; x.list.push({ maker: l.maker, code: l.code });
+      }
+    }
+    for (const [t, list] of Object.entries(curtains)) rows.push({ key: 'curtain:' + t, cat: 'カーテン', name: NZ.PERS_CURTAINS[t], unit: '箇所', qty: list.length, model: prod(list) });
+    for (const [t, x] of Object.entries(lights)) rows.push({ key: 'light:' + t, cat: '照明', name: NZ.PERS_LIGHTS[t].label, unit: NZ.PERS_LIGHTS[t].unit, qty: x.n, model: prod(x.list) });
     return rows;
   }
 
@@ -109,7 +138,7 @@
       const mat = numOr(it.mat) ?? numOr(pr.mat), labor = numOr(it.labor) ?? numOr(pr.labor);
       out.push({
         auto: true, key: a.key, cat: a.cat, unit: a.unit, autoQty: a.qty,
-        name: it.name || pr.name || a.name, defName: a.name, model: it.model ?? pr.model ?? '',
+        name: it.name || pr.name || a.name, defName: a.name, model: it.model ?? a.model ?? pr.model ?? '',
         qty: qtyOv ?? a.qty, qtyOv, mat, labor,
         matFromMaster: numOr(it.mat) === null && numOr(pr.mat) !== null, laborFromMaster: numOr(it.labor) === null && numOr(pr.labor) !== null,
         off: !!it.off,
@@ -131,12 +160,19 @@
   const fmtQ = (v, unit) => (unit === 'm²' ? r2(v).toFixed(2) : unit === 'm' ? r1(v).toFixed(1) : String(r2(v)));
   function finishTable(q, forPrint) {
     if (!q.rooms.length) return `<p class="note">部屋がありません。平面図で「室名」ツールを使い、部屋の中に室名を置くと、部屋ごとの面積が出ます。</p>`;
+    const picked = (r) => {
+      const s = r.pers;
+      if (!s) return '';
+      return [['床', s.floor], ['壁', s.wall], ...Object.entries(s.faces || {}).map(([k, v]) => [k + '面', v]), ['天井', s.ceil], ['巾木', s.base]]
+        .filter(([, v]) => NZ.persProduct(v)).map(([k, v]) => `${k}: ${esc(NZ.persProduct(v))}`).join('<br>');
+    };
+    const anyPicked = q.rooms.some(picked);
     const rows = q.rooms.map((r) => {
       const fl = Object.entries(r.floors).map(([t, a]) => `${esc((NZ.FLOOR_TYPES[t] || {}).label || t)} ${m2(a).toFixed(2)}m²`).join('<br>') || '<span class="est-muted">未設定</span>';
       const warn = !r.complete ? '四方の壁が見つからないため数量に入れていません' : r.missing.length ? `${r.missing.join('・')}の壁なし` : '';
-      return `<tr><td>${esc(r.name)}</td><td>${fl}</td><td class="n">${m2(r.floorArea).toFixed(2)}</td><td class="n">${m2(r.wallArea).toFixed(2)}</td><td class="n">${m2(r.ceilArea).toFixed(2)}</td><td class="n">${Math.round(r.CH)}</td><td class="n">${m(r.baseboard).toFixed(1)}</td><td class="n">${m(r.crown).toFixed(1)}</td>${forPrint ? '' : `<td class="est-warn">${esc(warn)}</td>`}</tr>`;
+      return `<tr><td>${esc(r.name)}</td><td>${fl}</td><td class="n">${m2(r.floorArea).toFixed(2)}</td><td class="n">${m2(r.wallArea).toFixed(2)}</td><td class="n">${m2(r.ceilArea).toFixed(2)}</td><td class="n">${Math.round(r.CH)}</td><td class="n">${m(r.baseboard).toFixed(1)}</td><td class="n">${m(r.crown).toFixed(1)}</td>${anyPicked ? `<td>${picked(r)}</td>` : ''}${forPrint ? '' : `<td class="est-warn">${esc(warn)}</td>`}</tr>`;
     }).join('');
-    return `<table class="est-tbl"><thead><tr><th>室名</th><th>床仕上げ</th><th>床面積<br>m²</th><th>壁面積<br>m²</th><th>天井面積<br>m²</th><th>天井高<br>mm</th><th>巾木<br>m</th><th>廻り縁<br>m</th>${forPrint ? '' : '<th>注意</th>'}</tr></thead><tbody>${rows}</tbody></table>`;
+    return `<table class="est-tbl"><thead><tr><th>室名</th><th>床仕上げ</th><th>床面積<br>m²</th><th>壁面積<br>m²</th><th>天井面積<br>m²</th><th>天井高<br>mm</th><th>巾木<br>m</th><th>廻り縁<br>m</th>${anyPicked ? '<th>仕上げ品番</th>' : ''}${forPrint ? '' : '<th>注意</th>'}</tr></thead><tbody>${rows}</tbody></table>`;
   }
 
   NZ.renderEstimate = function () {

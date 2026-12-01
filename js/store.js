@@ -132,6 +132,7 @@
       zones: [],
       floors: [],
       est: { items: {}, extra: [], taxRate: 10 }, // 概算見積(図面の行の上書き・手入力の行・税率)
+      pers: { rooms: {} }, // パースの仕上げ(室名の id ごと: 床・壁・天井・カーテン・照明)
       grid: { xs: [], ys: [], visible: true, ext: 1500 },
     };
   };

@@ -144,6 +144,55 @@
   NZ.FIXTURE_CATS = { equip: '設備', loose: '置き家具', built: '造作家具' };
   NZ.fixtureCat = (type) => (NZ.FIXTURE_TYPES[type] || {}).cat || 'equip';
 
+  // ---------- パース(仕上げの選択肢)。色・柄は汎用のイメージで、メーカーの見本画像は使わない ----------
+  NZ.PERS_MAKERS = ['サンゲツ', 'リリカラ', '東リ', 'マナトレーディング', 'パナソニック', 'その他'];
+  NZ.PERS_MATERIALS = {
+    floor: {
+      wood: { label: 'フローリング', colors: [['#d9bd92', '明るい木'], ['#b98a58', '中間の木'], ['#8a5f3c', '濃い木'], ['#5a3d2b', 'こげ茶'], ['#c9c0b4', 'グレー木']] },
+      tile: { label: 'タイル・石目', colors: [['#e4e0d8', '白'], ['#c9bfae', 'ベージュ'], ['#9a9a97', 'グレー'], ['#55565a', '黒']] },
+      carpet: { label: 'カーペット', colors: [['#cfc6b8', 'ベージュ'], ['#a8a6a2', 'グレー'], ['#7d8a97', '青'], ['#8c6f64', '茶']] },
+      tatami: { label: '畳', colors: [['#c9c78f', '若草'], ['#d6c394', 'い草'], ['#b7a07a', '灰桜']] },
+      sheet: { label: 'クッションフロア・シート', colors: [['#e8e4dc', '白'], ['#cdbfa8', 'ベージュ'], ['#a9a7a3', 'グレー']] },
+    },
+    wall: {
+      cloth: { label: 'クロス', colors: [['#f4f2ee', '白'], ['#efe8da', '生成り'], ['#e3d6c2', 'ベージュ'], ['#cfcdc8', '薄いグレー'], ['#aebbc4', '青グレー'], ['#b9c4ae', '薄緑'], ['#d9b8ac', '薄桃'], ['#4d5a6b', '紺'], ['#5c5a57', '濃いグレー']] },
+      plaster: { label: '塗り壁風', colors: [['#f1ece1', '白'], ['#ddceb4', '砂色'], ['#c3a98a', '土色']] },
+      woodwall: { label: '木目(板張り)', colors: [['#d9bd92', '明るい木'], ['#b98a58', '中間の木'], ['#8a5f3c', '濃い木']] },
+      tilewall: { label: 'タイル', colors: [['#eceae4', '白'], ['#c9bfae', 'ベージュ'], ['#7f8486', 'グレー']] },
+    },
+    trim: [['#f4f2ee', '白'], ['#d9bd92', '明るい木'], ['#b98a58', '中間の木'], ['#6b4a32', '濃い木'], ['#77787a', 'グレー'], ['#2f3033', '黒']],
+    fabric: [['#efe9dc', '生成り'], ['#cdbb9c', 'ベージュ'], ['#9b9a97', 'グレー'], ['#6f8196', '青'], ['#7f9078', '緑'], ['#b9705a', 'れんが'], ['#454a55', '紺']],
+  };
+  NZ.PERS_CURTAINS = { drape: 'カーテン(ドレープ+レース)', lace: 'レースのみ', roll: 'ロールスクリーン', blind: 'ブラインド' };
+  NZ.PERS_LIGHTS = { down: { label: 'ダウンライト', unit: '台' }, ceiling: { label: 'シーリングライト', unit: '台' }, pendant: { label: 'ペンダントライト', unit: '台' }, indirect: { label: '間接照明', unit: '箇所' } };
+  // 部屋の仕上げの指定。室名がまとめられた部屋は、どの室名の id でも引ける
+  NZ.persOf = (p, room) => { const all = (p.pers && p.pers.rooms) || {}; for (const id of room.ids || [room.id]) if (all[id]) return all[id]; return null; };
+  NZ.persProduct = (s) => (s ? [s.maker, s.code].filter(Boolean).join(' ') : '');
+  // 窓の識別: 壁の id と、その壁の中で何番目の窓か
+  NZ.persWindows = function (p, room) {
+    const out = [];
+    const ef = NZ.elevFaces(p, room);
+    for (const f of ef.faces) {
+      if (f.missing) continue;
+      for (const it of f.items) {
+        if (!/^window/.test(it.type)) continue;
+        const w = p.walls.find((x) => x.id === it.wallId);
+        const mids = NZ.resolveSegments(w).filter((g) => /^window/.test(g.type || ''));
+        // 面の中の位置に対応する窓を、壁の分割の並びから探す
+        const horiz = f.key === 'A' || f.key === 'C', fr = NZ.wallFrame(w), b = ef.bounds;
+        const mid = (it.h0 + it.h1) / 2;
+        const pos = f.key === 'A' ? b.x0 + mid : f.key === 'B' ? b.y0 + mid : f.key === 'C' ? b.x1 - mid : b.y1 - mid;
+        let idx = 0, best = Infinity;
+        mids.forEach((g, i) => {
+          const s = (g.s0 + g.s1) / 2, c = horiz ? w.x1 + fr.u.x * s : w.y1 + fr.u.y * s;
+          if (Math.abs(c - pos) < best) { best = Math.abs(c - pos); idx = i; }
+        });
+        out.push({ key: `${it.wallId}:${idx}`, face: f.key, item: it, width: it.h1 - it.h0 });
+      }
+    }
+    return out;
+  };
+
   NZ.PAPERS = { A4: [297, 210], A3: [420, 297], A2: [594, 420] };
   NZ.SCALES = [10, 20, 30, 50, 100, 150, 200];
 })();

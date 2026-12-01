@@ -1,5 +1,6 @@
 // 配布版の切り替え(ここだけ書き換えれば、ベータ版/製品版を切り替えられる)
 //   aiEnabled: false … AI機能(AIで図面を解析・品番の寸法をネット検索・APIキー設定)を画面から消し、呼び出しも止める
+//   persEnabled: false … 3Dパースの画面を出さない(オプション販売にする場合の切り替え)
 //   label       … 画面上部に出す版の表示(空欄なら出さない)
 (function () {
   const NZ = (window.NZ = window.NZ || {});
@@ -7,5 +8,6 @@
     name: 'beta',
     label: 'β版',
     aiEnabled: false,
+    persEnabled: true,
   };
 })();

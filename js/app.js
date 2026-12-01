@@ -174,6 +174,7 @@
     updateWelcome();
     if (st.view === 'elev') renderElev();
     if (st.view === 'est') NZ.renderEstimate();
+    if (st.view === 'pers' && NZ.renderPers) NZ.renderPers();
   }
 
   function renderOverlay() {
@@ -1092,6 +1093,7 @@
           <option value="none" ${w.dim === 'none' ? 'selected' : ''}>表示しない</option></select></label>
       </div>
       <div class="seg-head">分割(始点から順に。ドア・引き戸・折れ戸・ガラス窓などを入れる)</div>
+      <div class="note">長さを変えて合計が合わなくなるときは、ほかの「壁」の長さを自動で調整します。</div>
       <div class="segs"></div>
       <div class="seg-add">${['wall', 'door', 'entrance', 'sliding', 'sliding2', 'fusuma', 'folding', 'window', 'windowSliding', 'windowFixed', 'windowSash', 'opening'].map((k) => `<button data-add="${k}">＋${NZ.SEG_TYPES[k].label}</button>`).join('')}</div>
       <div class="seg-rest"></div>
@@ -1152,17 +1154,51 @@
         renderOverlay();
       }
     };
+    // 分割の合計が全長ぴったり(または超過)のとき、直した所以外の「壁」で差を吸収する。
+    // 入力の途中では変えず、欄を離れたときと OK のときに調整する
+    let pending = null; // {key: 直した行の番号 or 'len', filled: 直す前に合計が全長ぴったりだったか}
+    let prevLen = initVal;
+    const segSum = () => segs.reduce((a, g) => a + (num(g.len) || 0), 0);
+    const isFilled = () => segs.length > 0 && Math.abs(prevLen - segSum()) <= 0.5;
+    function balance() {
+      if (!pending) return;
+      const { key, filled } = pending;
+      pending = null;
+      const total = num(fv('len'));
+      if (!(total > 0)) return;
+      prevLen = total;
+      let diff = total - segSum();
+      if (Math.abs(diff) <= 0.5 || (diff > 0 && !filled)) return;
+      // 終点側の「壁」から順に調整する(始点側に入れた寸法はなるべく変えない)
+      const order = segs.map((g, i) => i).filter((i) => i !== key && (segs[i].type || 'wall') === 'wall').reverse();
+      if (!order.length) return;
+      if (diff < 0 && order.reduce((a, i) => a + (num(segs[i].len) || 0), 0) < -diff - 0.5) return; // 吸収しきれないときは警告のまま
+      for (const i of order) {
+        const cur = num(segs[i].len) || 0;
+        const next = Math.max(0, Math.round(cur + diff));
+        diff -= next - cur;
+        segs[i].len = next;
+        const el = body.querySelector(`.seg-row[data-i="${i}"] input[data-k="len"]`);
+        if (el) el.value = next;
+        if (Math.abs(diff) <= 0.5) break;
+      }
+      update();
+    }
+    body.addEventListener('change', (ev) => { if (ev.target.name === 'len' || ev.target.dataset.k === 'len') balance(); });
     body.querySelector('[name="innerMode"]').addEventListener('change', (ev) => {
       const v = num(fv('len'));
       inner = ev.target.checked;
       if (isFinite(v)) body.querySelector('[name="len"]').value = Math.round(inner ? v - ex.e0 - ex.e1 : v + ex.e0 + ex.e1);
       body.querySelector('.len-label').textContent = inner ? '内法・実測値 (mm)' : '壁芯の長さ (mm)';
+      prevLen = num(fv('len')) || prevLen;
+      pending = null;
       update();
     });
     body.addEventListener('input', (ev) => {
       const row = ev.target.closest('.seg-row');
       if (row) {
         const i = +row.dataset.i, k = ev.target.dataset.k;
+        if (k === 'len' && (!pending || pending.key !== i)) { balance(); pending = { key: i, filled: isFilled() }; }
         segs[i][k] = k === 'sill' ? ev.target.checked : k === 'panels' ? +ev.target.value : ev.target.value;
         if (k === 'type') {
           const d = NZ.SEG_TYPES[segs[i].type];
@@ -1174,6 +1210,8 @@
           drawSegs();
           return;
         }
+      } else if (ev.target.name === 'len' && (!pending || pending.key !== 'len')) {
+        pending = { key: 'len', filled: isFilled() };
       }
       update();
     });
@@ -1199,6 +1237,7 @@
     setTimeout(() => { li.focus(); li.select(); }, 50);
 
     function apply(d) {
+      balance();
       const len = num(fv('len')), thick = num(fv('thick')), height = num(fv('height'));
       if (!(len > 0) || !(thick > 0) || !(height > 0)) { toast('長さ・壁厚・壁高を正しく入力してください'); return false; }
       const segsOut = segs.map((g) => Object.assign({}, g, { len: num(g.len) || 0 })).filter((g) => g.len > 0);
@@ -2293,6 +2332,14 @@
       }
     });
   }
+  // 架空のサンプルを新しい図面として開く(保存してある図面はそのまま)
+  async function openSample() {
+    await saveNow();
+    openProject(NZ.makeSample(st.settings));
+    setView('plan');
+    toast('架空のサンプル図面を開きました。保存してある図面は「図面一覧」にあります');
+  }
+
   function openProject(p) {
     // 古いデータとの互換
     const base = NZ.newProject(st.settings);
@@ -2433,9 +2480,23 @@
     $('#tools').classList.toggle('disabled', v !== 'plan' || st.mode === 'sheet');
     $('#elev').classList.toggle('hidden', v !== 'elev');
     $('#est').classList.toggle('hidden', v !== 'est');
+    $('#pers').classList.toggle('hidden', v !== 'pers');
     if (v === 'elev') { st.temp = null; renderElev(); }
     else if (v === 'est') { st.temp = null; NZ.bindEstimate(); NZ.renderEstimate(); }
+    else if (v === 'pers') { st.temp = null; openPers(); }
     else { renderAll(); fitView(); }
+  }
+  // ---------- パース(3Dの部品は、開いたときだけ読み込む) ----------
+  let persLoading = null;
+  function openPers() {
+    const sl = st.sel && findEl(st.sel);
+    if (sl && sl.coll === 'labels') st.persRoom = sl.el.id;
+    if (!persLoading) {
+      const load = (src) => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => { s.remove(); rej(new Error(src)); }; document.head.appendChild(s); });
+      persLoading = load('js/pers-gl.js').then(() => load('js/pers.js'));
+    }
+    persLoading.then(() => { if (st.view === 'pers') NZ.renderPers(); })
+      .catch(() => { persLoading = null; toast('パースの部品を読み込めませんでした。通信できる場所でもう一度開いてください', 5000); });
   }
   $$('#view-switch button').forEach((b) => (b.onclick = () => setView(b.dataset.view)));
   $('#elev-room').addEventListener('change', (ev) => { st.elevRoom = ev.target.value; st.sel = null; renderElev(); });
@@ -2480,6 +2541,7 @@
     menu.classList.add('hidden');
     ({
       projects: projectsDialog,
+      sample: openSample,
       title: titleDialog,
       'load-image': () => $('#file-img').click(),
       underlay: underlayDialog,
@@ -2497,6 +2559,7 @@
       'json-load': () => $('#file-json').click(),
       'photo-list': printPhotoList,
       elevation: () => setView('elev'),
+      pers: () => setView('pers'),
       settings: settingsDialog,
       help: helpDialog,
     }[a] || (() => {}))();
@@ -2537,6 +2600,7 @@
         <h4>7. 出力</h4><p>上部の「プレビュー」で印刷される図面そのものを確認し、印刷/PDF・PNGで保存します(SVGはメニューから)。「用紙」では用紙の上で図面を確認できます。</p>
         <h4>8. 寸法チェック(コーション)</h4><p>上部の「チェック」ボタンの数字は、辻褄の合わない寸法の件数です。壁のずれ、向かい合う壁の長さの違い、建具・設備が収まらない、ドアの開閉が当たる、下図との大きな差(入力ミスの疑い)などを図面上の⚠番号で示します。一覧の「測り直す」でその場で修正でき、「要再測リストを印刷」で現場用のチェックシートを出せます。許容差は設定で変更できます。</p>
         <h4>展開図</h4><p>部屋の中に「室名」を置き、画面上部の「展開図」を押すと、その部屋の A面(北)・B面(東)・C面(南)・D面(西)が1枚に並びます。壁や建具をタップすると平面図に戻って編集できます。建具の高さ・窓の腰高は、壁の編集画面の分割欄で入力します(空欄は標準値で「*」付き)。</p>
+        <h4>パース(仕上がりイメージ)</h4><p>部屋の中に「室名」を置き、画面上部の「パース」を押すと、その部屋が立体で表示されます。右の欄で床・壁・天井・巾木・建具の色、窓のカーテン、照明を選びます。指でドラッグすると向きが変わり、2本指で近づいたり離れたりできます。「画像を保存」「印刷・PDF」でお客様に渡せます。メーカーと品番は文字で記録され、仕上表・見積に載ります。色と柄はイメージで、実際の製品とは異なります。</p>
         <h4>現場写真</h4><p>「写真」ツールで撮影した位置をタップし、撮影または写真を選んで、撮影した向きとメモを入れます。図面に番号と撮影方向の記号が付き、記号から写真を開けます。メニューの「写真一覧(写真台帳)を印刷」でA4に印刷できます。写真はこの端末の中にだけ保存されます。</p>
         <h4>仕上表・概算見積</h4><p>画面上部の「見積」で、部屋ごとの床・壁・天井面積、巾木・廻り縁の長さ、建具・設備の個数が図面から自動で出ます。材料単価・工賃単価を入れると金額・消費税・合計を計算します。入れた単価はこの端末に記憶され、次の図面でも使われます。配管・解体・諸経費などは「＋行を追加」で入れます。</p>
         <h4>写真で建具を測る</h4><p>壁を選んで「写真で測る」を押し、四隅が写るように壁を撮ります。四隅に○を合わせて実測した壁の幅・高さを入れると、写真の歪みを補正します。補正した画像でドア・窓を囲むと、位置・幅・腰高・高さを計算して壁に反映します。値は目安なので、実測できる箇所は実測値に直してください。</p>
@@ -2627,6 +2691,7 @@
     try { const v = localStorage.getItem('naiso-zumen.finger2'); fingerOpt.checked = v === null ? true : v === '1'; } catch (e) { fingerOpt.checked = true; }
     fingerOpt.addEventListener('change', () => { try { localStorage.setItem('naiso-zumen.finger2', fingerOpt.checked ? '1' : '0'); } catch (e) { /* 保存できない環境 */ } });
     if (!AI_ON) document.querySelectorAll('[data-ai]').forEach((el) => el.remove());
+    if (NZ.EDITION && NZ.EDITION.persEnabled === false) document.querySelectorAll('[data-pers]').forEach((el) => el.remove());
     const ed = $('#edition');
     if (ed && NZ.EDITION && NZ.EDITION.label) { ed.textContent = NZ.EDITION.label; ed.hidden = false; }
     let p = null;
