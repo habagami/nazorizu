@@ -79,6 +79,8 @@
     const p = NZ.newProject(settings);
     Object.assign(p, JSON.parse(JSON.stringify(DATA)));
     p.meta.name = 'サンプル図面（架空の間取り・壁入り）';
+    // 同じ間取りの下図(「表示」で「作成した図面」をオフにすると見える)。画像の位置と大きさは図面に合わせてある
+    p.underlay = { src: 'sample-plan.jpg', w: 1328, h: 1913, x: -1500, y: -2100, mmPerPx: 8900 / 1328, mmPerPxY: 12819 / 1913, opacity: 0.5, visible: true, calibrated: true };
     return p;
   };
 })();

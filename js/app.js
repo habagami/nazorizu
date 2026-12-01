@@ -150,7 +150,7 @@
     if (st.mode !== 'draw' || !u || !u.src || !u.visible || !$('#lay-under').checked) { g.innerHTML = ''; return; }
     // 下図は薄い青で表示し、自分で引いた線(墨色)と見分けやすくする
     g.innerHTML = `<filter id="under-tint" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.213 0.419 0.078 0 0.29  0.132 0.260 0.048 0 0.56  0.045 0.089 0.017 0 0.85  0 0 0 1 0"/></filter>`
-      + `<image href="${u.src}" x="${u.x}" y="${u.y}" width="${u.w * u.mmPerPx}" height="${u.h * (u.mmPerPxY || u.mmPerPx)}" opacity="${u.opacity}" preserveAspectRatio="none" filter="url(#under-tint)"/>`;
+      + `<image href="${u.src}" x="${u.x}" y="${u.y}" width="${u.w * u.mmPerPx}" height="${u.h * (u.mmPerPxY || u.mmPerPx)}" opacity="${$('#lay-model').checked ? u.opacity : 1}" preserveAspectRatio="none" filter="url(#under-tint)"/>`;
   }
   function renderAll() {
     st.S = NZ.sheetScale(P());
@@ -167,6 +167,7 @@
       const sh = NZ.renderSheet(P());
       $('#g-model').innerHTML = `<rect x="2" y="2" width="${sh.W}" height="${sh.H}" fill="rgba(0,0,0,.18)"/>` + sh.svg.replace('<svg ', `<svg x="0" y="0" width="${sh.W}" height="${sh.H}" `).replace(/ width="\d+mm" height="\d+mm"/, '');
     }
+    cv.classList.toggle('model-off', modelHidden());
     runCheck();
     renderOverlay();
     renderSelbar();
@@ -214,7 +215,7 @@
         }
       }
     }
-    if ($('#lay-check').checked) s += issueMarkers(px);
+    if ($('#lay-check').checked && !modelHidden()) s += issueMarkers(px);
     const t = st.temp;
     if (t) {
       if (t.erase) s += eraseMarks(px);
@@ -425,6 +426,8 @@
   st.multi = null;
   let spaceDown = false;
 
+  // 「作成した図面」をオフにして下図だけを見ている間は、移動と拡大だけ(見えない物を直さないように)。縮尺合せは使える
+  const modelHidden = () => st.mode === 'draw' && !$('#lay-model').checked;
   cv.addEventListener('pointerdown', (e) => {
     try { cv.setPointerCapture(e.pointerId); } catch (err) { /* 合成イベント等 */ }
     // 画面に触れている指がないのに、前の指の記録が残っていたら消す
@@ -433,11 +436,11 @@
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
     lastPointerType = e.pointerType;
     const isTouch = e.pointerType === 'touch';
-    if (pointers.size >= 2 || e.button === 1 || e.button === 2 || spaceDown || st.mode === 'sheet' || (isTouch && !$('#opt-finger').checked)) {
+    if (pointers.size >= 2 || e.button === 1 || e.button === 2 || spaceDown || st.mode === 'sheet' || (modelHidden() && st.tool !== 'calib') || (isTouch && !$('#opt-finger').checked)) {
       if (action) { action = null; st.temp = null; renderOverlay(); }
       startGesture();
       // 「指1本で描く」がオフでも、動かさずに離したタップは、選ぶ・柱・部屋名などの操作として受け付ける
-      if (pointers.size === 1 && st.mode !== 'sheet' && e.button === 0) gesture.tap = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      if (pointers.size === 1 && st.mode !== 'sheet' && !modelHidden() && e.button === 0) gesture.tap = { id: e.pointerId, x: e.clientX, y: e.clientY };
       return;
     }
     const p = screenToWorld(e.clientX, e.clientY);
@@ -542,6 +545,8 @@
     if (t !== 'select') st.welcomeOff = true;
     $$('#tools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
     $('#hint').textContent = HINTS[t] || '';
+    // 描く・消す道具を選んだら、隠していた図面を戻す
+    if (t !== 'select' && t !== 'calib' && !$('#lay-model').checked) { $('#lay-model').checked = true; renderUnderlay(); renderAll(); }
     renderOverlay();
     updateWelcome();
   }
@@ -2351,6 +2356,7 @@
     st.welcomeOff = false;
     st.temp = null;
     st.underSrc = p.underlay ? p.underlay.src : null;
+    $('#lay-model').checked = true;
     NZ.solveWalls(p);
     resetHistory();
     // 元に戻す履歴はここで空になるので、図面から消した写真の画像を片付けてよい
@@ -2667,6 +2673,7 @@
         <h4>6. 通り芯・寸法・室名</h4><p>メニュー →「通り芯の設定」で A,B,C / 1,2,3 の通り芯を作ります(構造体から自動生成も可)。「寸法」ツールで任意の寸法、「部屋名」で部屋の名前を入れます。</p>
         <h4>7. 出力</h4><p>上部の「印刷・保存」で印刷される図面そのものを確認し、印刷/PDF・PNGで保存します(SVGはメニューから)。「用紙で見る」では用紙の上で図面を確認できます。</p>
         <h4>8. 寸法チェック(コーション)</h4><p>上部の「チェック」ボタンの数字は、辻褄の合わない寸法の件数です。壁のずれ、向かい合う壁の長さの違い、建具・設備が収まらない、ドアの開閉が当たる、下図との大きな差(入力ミスの疑い)などを図面上の⚠番号で示します。一覧の「測り直す」でその場で修正でき、「要再測リストを印刷」で現場用のチェックシートを出せます。許容差は設定で変更できます。</p>
+        <h4>下図だけを見る</h4><p>下の「表示」で「作成した図面」をオフにすると、下図(間取り図)だけになります。その間は移動と拡大だけできます。オンに戻すと元どおりです。</p>
         <h4>展開図</h4><p>部屋の中に「部屋名」を置き、画面上部の「展開図」を押すと、その部屋の A面(北)・B面(東)・C面(南)・D面(西)が1枚に並びます。指2本で拡大・縮小、指1本で移動できます(「−・全体・＋」のボタンもあります)。壁や建具をタップすると平面図に戻って編集できます。建具の高さ・窓の腰高は、壁の編集画面の分割欄で入力します(空欄は標準値で「*」付き)。</p>
         <h4>パース(仕上がりイメージ)</h4><p>部屋の中に「部屋名」を置き、画面上部の「パース」を押すと、その部屋が立体で表示されます。右の欄で床・壁・天井・巾木・建具の色、窓のカーテン、照明を選びます。指でドラッグすると向きが変わり、2本指で近づいたり離れたりできます。「画像を保存」「印刷・PDF」でお客様に渡せます。メーカーと品番は文字で記録され、仕上表・見積に載ります。色と柄はイメージで、実際の製品とは異なります。</p>
         <h4>現場写真</h4><p>「写真」ツールで撮影した位置をタップし、撮影または写真を選んで、撮影した向きとメモを入れます。図面に番号と撮影方向の記号が付き、記号から写真を開けます。メニューの「写真一覧(写真台帳)を印刷」でA4に印刷できます。写真はこの端末の中にだけ保存されます。</p>
@@ -2697,6 +2704,15 @@
   $('#proj-name').onclick = titleDialog;
   ['#lay-grid', '#lay-dims', '#lay-zones', '#lay-photos'].forEach((s) => $(s).addEventListener('change', renderAll));
   $('#lay-under').addEventListener('change', renderUnderlay);
+  $('#lay-model').addEventListener('change', () => {
+    st.sel = null; st.multi = null; st.temp = null;
+    if (!$('#lay-model').checked) {
+      if (st.tool !== 'calib') setTool('select');
+      toast(P().underlay ? '作成した図面を隠しました。下図の確認中は、移動と拡大だけできます' : '作成した図面を隠しました。この図面には下図がありません', 4000);
+    }
+    renderUnderlay();
+    renderAll();
+  });
   window.addEventListener('resize', updateView);
   document.addEventListener('keydown', (e) => {
     if (e.target.closest('input,textarea,select') || $('#modal-root').children.length) return;
