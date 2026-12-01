@@ -568,6 +568,8 @@
       fx += `<g transform="translate(${r2(f.x)} ${r2(f.y)}) rotate(${r2(f.rot || 0)})" data-id="${f.id}">${fixtureSymbol(f, S)}</g>`;
       if (o.detected && f.detected) det += `<g transform="translate(${r2(f.x)} ${r2(f.y)}) rotate(${r2(f.rot || 0)})"><rect x="${r2(-f.w / 2)}" y="${r2(-f.d / 2)}" width="${r2(f.w)}" height="${r2(f.d)}" class="nz-det"/></g>`;
     }
+    // 部屋の内法(部屋名を置いた部屋に自動で出す。「表示」で消せる)
+    if (o.dims && !(p.meta && p.meta.roomDims === false) && NZ.roomDimLines) for (const d of NZ.roomDimLines(p, S)) dims += `<g class="nz-room-dim">${dimLine(d.a, d.b, 0, NZ.fmtLen(d.len), S)}</g>`;
     if (o.dims) for (const d of p.dims) {
       const L = Math.hypot(d.x2 - d.x1, d.y2 - d.y1);
       dims += `<g data-id="${d.id}">${dimLine({ x: d.x1, y: d.y1 }, { x: d.x2, y: d.y2 }, (d.offset || 0) * S, d.text || NZ.fmtLen(L), S)}</g>`;

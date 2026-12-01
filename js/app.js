@@ -168,6 +168,7 @@
       $('#g-model').innerHTML = `<rect x="2" y="2" width="${sh.W}" height="${sh.H}" fill="rgba(0,0,0,.18)"/>` + sh.svg.replace('<svg ', `<svg x="0" y="0" width="${sh.W}" height="${sh.H}" `).replace(/ width="\d+mm" height="\d+mm"/, '');
     }
     cv.classList.toggle('model-off', modelHidden());
+    $('#lay-roomdims').checked = P().meta.roomDims !== false;
     runCheck();
     renderOverlay();
     renderSelbar();
@@ -2351,6 +2352,7 @@
     const base = NZ.newProject(st.settings);
     for (const k of Object.keys(base)) if (p[k] === undefined) p[k] = base[k];
     p.meta = Object.assign({}, base.meta, p.meta);
+    NZ.fixSample(p);
     st.project = p;
     st.sel = null;
     st.welcomeOff = false;
@@ -2670,7 +2672,7 @@
         <h4>4. 実測値を入力</h4><p>「壁をなぞる」の道具で、実測した壁をペンでなぞると寸法入力ウインドウが開きます。既存の壁をなぞると、その壁を実寸に修正します。壁の途中にドア・引き戸・折れ戸・窓を入れるときは「分割」に追加します(始点からの順)。吊元・開く方向も指定できます。</p>
         <h4>内法(実測値)の扱い</h4><p>入力する長さは壁の面から面までの内法です。図面上の壁の長さは「内法+両端でつながる壁の厚み分」で自動計算します。なぞった時点の位置は仮置きで、あとから端に壁をつないだり壁厚を変えたりすると自動で調整されます。一周して辻褄が合わない分は、寸法チェックで「ずれ」として表示されます。壁芯で入力したい場合は、入力ウインドウのチェックを外すか設定で変更します。</p>
         <h4>5. 設備・家具・床</h4><p>「設備」ツールで位置をタップし、種類・サイズを選ぶか${AI_ON ? '、品番を入力して「ネット検索」で寸法を取得します' : '、寸法を入力します'}。「家具」ツールでテーブル・椅子などの置き家具や、棚・収納などの造作家具を置けます。「床」ツールで範囲を囲み、フローリング・カーペット・タイル・畳などを選びます。</p>
-        <h4>6. 通り芯・寸法・室名</h4><p>メニュー →「通り芯の設定」で A,B,C / 1,2,3 の通り芯を作ります(構造体から自動生成も可)。「寸法」ツールで任意の寸法、「部屋名」で部屋の名前を入れます。</p>
+        <h4>6. 通り芯・寸法・室名</h4><p>メニュー →「通り芯の設定」で A,B,C / 1,2,3 の通り芯を作ります(構造体から自動生成も可)。「寸法」ツールで任意の寸法、「部屋名」で部屋の名前を入れます。壁で囲まれた部屋に部屋名を置くと、その部屋の内法(幅と奥行き)が自動で出ます(下の「表示」で消せます)。</p>
         <h4>7. 出力</h4><p>上部の「印刷・保存」で印刷される図面そのものを確認し、印刷/PDF・PNGで保存します(SVGはメニューから)。「用紙で見る」では用紙の上で図面を確認できます。</p>
         <h4>8. 寸法チェック(コーション)</h4><p>上部の「チェック」ボタンの数字は、辻褄の合わない寸法の件数です。壁のずれ、向かい合う壁の長さの違い、建具・設備が収まらない、ドアの開閉が当たる、下図との大きな差(入力ミスの疑い)などを図面上の⚠番号で示します。一覧の「測り直す」でその場で修正でき、「要再測リストを印刷」で現場用のチェックシートを出せます。許容差は設定で変更できます。</p>
         <h4>下図だけを見る</h4><p>下の「表示」で「作成した図面」をオフにすると、下図(間取り図)だけになります。その間は移動と拡大だけできます。オンに戻すと元どおりです。</p>
@@ -2704,6 +2706,8 @@
   $('#proj-name').onclick = titleDialog;
   ['#lay-grid', '#lay-dims', '#lay-zones', '#lay-photos'].forEach((s) => $(s).addEventListener('change', renderAll));
   $('#lay-under').addEventListener('change', renderUnderlay);
+  // 部屋の内法は図面ごとの設定(印刷にも反映する)
+  $('#lay-roomdims').addEventListener('change', () => { P().meta.roomDims = $('#lay-roomdims').checked; commit(); });
   $('#lay-model').addEventListener('change', () => {
     st.sel = null; st.multi = null; st.temp = null;
     if (!$('#lay-model').checked) {

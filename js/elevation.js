@@ -102,6 +102,68 @@
     return { x0, x1, y0, y1 };
   }
 
+  // ---------- 平面図の「部屋の内法」: 部屋名を置いた部屋の幅と奥行きを、壁の面から面で出す ----------
+  // 戻り値: [{a:{x,y}, b:{x,y}, len}] 。家具や文字をなるべく避けた位置に置く
+  NZ.roomDimLines = function (p, S) {
+    const aw = axisWalls(p), out = [], boxes = [];
+    const box = (x0, y0, x1, y1, k) => boxes.push({ x0, y0, x1, y1, k });
+    for (const f of p.fixtures || []) {
+      const r = (((f.rot || 0) % 180) + 180) % 180, turned = Math.abs(r - 90) < 45;
+      const w = turned ? f.d : f.w, h = turned ? f.w : f.d;
+      box(f.x - w / 2, f.y - h / 2, f.x + w / 2, f.y + h / 2, 1);
+      box(f.x - 7 * S, f.y - 3 * S, f.x + 7 * S, f.y + 3 * S, 8); // 名前と大きさの文字
+    }
+    for (const l of p.labels || []) {
+      const fs = (l.size || 3.5) * S, w = fs * Math.max(2, String(l.text || '').length);
+      box(l.x - w / 2, l.y - fs, l.x + w / 2, l.y + fs * (l.sub ? 2 : 0.5), 20);
+    }
+    // 壁の寸法線が、部屋の中に同じ数字を出していれば、重ねて出さない
+    const shown = (axis, bd) => aw.some((o) => {
+      const w = o.w;
+      if (o.axis !== axis || !w.innerMode || !w.dim || w.dim === 'none') return false;
+      const [i0, i1] = NZ.wallInset(w), k = axis === 'h' ? 'x' : 'y';
+      const at = (s) => (axis === 'h' ? w.x1 + o.fr.u.x * s : w.y1 + o.fr.u.y * s);
+      const ends = [at(i0), at(o.fr.L - i1)].sort((a, b) => a - b);
+      const sg = NZ.sideSign(w.dim), off = NZ.wallOffset(w), face = sg > 0 ? off + o.t / 2 : -(off - o.t / 2);
+      const pos = axis === 'h' ? w.y1 + o.fr.n.y * sg * (face + 5 * S) : w.x1 + o.fr.n.x * sg * (face + 5 * S);
+      const lo = axis === 'h' ? bd.y0 : bd.x0, hi = axis === 'h' ? bd.y1 : bd.x1;
+      return Math.abs(ends[0] - bd[k + '0']) < 5 && Math.abs(ends[1] - bd[k + '1']) < 5 && pos > lo && pos < hi;
+    });
+    const hit = (x0, y0, x1, y1) => boxes.reduce((sum, b) => {
+      const w = Math.min(x1, b.x1) - Math.max(x0, b.x0), h = Math.min(y1, b.y1) - Math.max(y0, b.y0);
+      return w > 0 && h > 0 ? sum + b.k * w * h : sum;
+    }, 0);
+    for (const room of NZ.elevRooms(p)) {
+      if (!room.complete) continue;
+      const bd = roomBounds(aw, room);
+      for (const axis of ['h', 'v']) {
+        if (shown(axis, bd)) continue;
+        const [m0, m1, c0, c1] = axis === 'h' ? [bd.x0, bd.x1, bd.y0, bd.y1] : [bd.y0, bd.y1, bd.x0, bd.x1];
+        let best = null;
+        [0.8, 0.7, 0.88, 0.6, 0.5, 0.4, 0.3, 0.2, 0.12].forEach((t, i) => {
+          const c = c0 + (c1 - c0) * t;
+          // L字の部屋などで、その位置では幅が変わる場合は使わない
+          const q = roomBounds(aw, axis === 'h' ? { x: room.x, y: c } : { x: c, y: room.y });
+          const [q0, q1] = axis === 'h' ? [q.x0, q.x1] : [q.y0, q.y1];
+          if (q0 === null || q1 === null || Math.abs(q0 - m0) > 1 || Math.abs(q1 - m1) > 1) return;
+          const mid = (m0 + m1) / 2;
+          const line = axis === 'h' ? hit(m0, c - 1.5 * S, m1, c + 1.5 * S) : hit(c - 1.5 * S, m0, c + 1.5 * S, m1);
+          const text = axis === 'h' ? hit(mid - 6 * S, c - 4 * S, mid + 6 * S, c) : hit(c, mid - 6 * S, c + 4 * S, mid + 6 * S);
+          // 数字が部屋からはみ出して壁にかかる位置は避ける
+          const over = Math.max(0, axis === 'h' ? c0 - (c - 4.5 * S) : c + 4.5 * S - c1);
+          const score = line + text * 6 + over * 400 * S + i * S * S;
+          if (!best || score < best.score) best = { c, score };
+        });
+        const c = best ? best.c : axis === 'h' ? room.y : room.x;
+        const a = axis === 'h' ? { x: m0, y: c } : { x: c, y: m0 }, b = axis === 'h' ? { x: m1, y: c } : { x: c, y: m1 };
+        out.push({ a, b, len: m1 - m0 });
+        const mid = (m0 + m1) / 2;
+        if (axis === 'h') box(mid - 6 * S, c - 4 * S, mid + 6 * S, c, 20); else box(c, mid - 6 * S, c + 4 * S, mid + 6 * S, 20);
+      }
+    }
+    return out;
+  };
+
   // 1つの面の内容(壁・建具・設備)を、面の左端からの距離に直して返す
   function buildFace(p, aw, bd, key, pt) {
     const horiz = key === 'A' || key === 'C';

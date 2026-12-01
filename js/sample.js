@@ -1,7 +1,7 @@
 // 架空のサンプル図面(展開図・パース・見積の確認用)
 // アプリで作った架空の図面を取り込んだもの。
 // 直すときはアプリで図面を直し、そのデータから作り直す。
-// 見やすくするため、壁ごとの寸法線は外し、建物の外側の寸法だけを入れている。
+// 寸法は部屋名による自動の内法(壁の面から面)で出る。芯々や外寸は入れない。
 // 実在の物件の図面・物件名・部屋番号・会社名は入れないこと。
 (function () {
   const NZ = window.NZ;
@@ -44,17 +44,10 @@
       {"id":"rw0m34d1ff69","text":"寝室","x":1900,"y":2300},
       {"id":"rdn3cm25ff69","text":"浴室","x":4350,"y":500},
       {"id":"jjxhi8ahff69","text":"玄関","x":5600,"y":1100},
-      {"id":"7d0xadqd0t9n","x":5736.41,"y":2939.63,"text":"廊下","sub":"","size":3.5}
+      {"id":"7d0xadqd0t9n","x":5736.41,"y":2939.63,"text":"廊下","sub":"","size":3.5},
+      {"id":"ssenmen01","text":"洗面室","x":3850,"y":2650}
     ],
-    "dims": [
-      {"id":"sd1","x1":0,"y1":0,"x2":6370,"y2":0,"offset":-13},
-      {"id":"sd2","x1":0,"y1":0,"x2":3205,"y2":0,"offset":-7},
-      {"id":"sd3","x1":3205,"y1":0,"x2":5050,"y2":0,"offset":-7},
-      {"id":"sd4","x1":5050,"y1":0,"x2":6370,"y2":0,"offset":-7},
-      {"id":"sd5","x1":0,"y1":9100,"x2":0,"y2":0,"offset":-13},
-      {"id":"sd6","x1":0,"y1":9100,"x2":0,"y2":3640,"offset":-7},
-      {"id":"sd7","x1":0,"y1":3640,"x2":0,"y2":0,"offset":-7}
-    ],
+    "dims": [],
     "zones": [],
     "floors": [
       {"id":"s5uca2biff69","type":"flooring","x":150,"y":3700,"w":6070,"h":5250},
@@ -74,13 +67,28 @@
     ]
   };
 
+  const NAME = 'サンプル図面（架空の間取り・壁入り）';
+  // 同じ間取りの下図(「表示」で「作成した図面」をオフにすると見える)。画像の位置と大きさは図面に合わせてある
+  const UNDER = { src: 'sample-plan.jpg', w: 1328, h: 1913, x: -1500, y: -2100, mmPerPx: 8900 / 1328, mmPerPxY: 12819 / 1913, opacity: 0.5, visible: true, calibrated: true };
+
+  // 前の版で保存されたサンプルを直す: 手で置いた寸法(sd=芯々、sr=内法)をやめて自動の内法にし、洗面室の部屋名と下図を入れる
+  NZ.fixSample = function (p) {
+    if (!p.meta || p.meta.name !== NAME || !(p.walls || []).some((w) => w.id === DATA.walls[0].id)) return;
+    const old = (d) => /^s[dr]\d+$/.test(d.id);
+    if ((p.dims || []).some(old)) {
+      p.dims = p.dims.filter((d) => !old(d));
+      for (const w of p.walls) delete w.dim;
+    }
+    if (!(p.labels || []).some((l) => l.text === '洗面室')) (p.labels = p.labels || []).push(Object.assign({}, DATA.labels.find((l) => l.text === '洗面室')));
+    if (!p.underlay) p.underlay = Object.assign({}, UNDER);
+  };
+
   NZ.makeSample = function (settings) {
     // 会社名・作成者・許認可番号などは、使う人の設定から入る
     const p = NZ.newProject(settings);
     Object.assign(p, JSON.parse(JSON.stringify(DATA)));
-    p.meta.name = 'サンプル図面（架空の間取り・壁入り）';
-    // 同じ間取りの下図(「表示」で「作成した図面」をオフにすると見える)。画像の位置と大きさは図面に合わせてある
-    p.underlay = { src: 'sample-plan.jpg', w: 1328, h: 1913, x: -1500, y: -2100, mmPerPx: 8900 / 1328, mmPerPxY: 12819 / 1913, opacity: 0.5, visible: true, calibrated: true };
+    p.meta.name = NAME;
+    p.underlay = Object.assign({}, UNDER);
     return p;
   };
 })();
