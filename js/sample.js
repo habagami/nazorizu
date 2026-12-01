@@ -1,6 +1,7 @@
 // 架空のサンプル図面(展開図・パース・見積の確認用)
 // アプリで作った架空の図面を取り込んだもの。
 // 直すときはアプリで図面を直し、そのデータから作り直す。
+// 見やすくするため、壁ごとの寸法線は外し、建物の外側の寸法だけを入れている。
 // 実在の物件の図面・物件名・部屋番号・会社名は入れないこと。
 (function () {
   const NZ = window.NZ;
@@ -11,12 +12,12 @@
       {"id":"xvfkr0frff69","x1":6295,"y1":75,"x2":6295,"y2":9025,"thick":150,"just":"center","kind":"existing","height":2400,"segments":[],"ext0":75,"ext1":75},
       {"id":"0nw1eb68ff69","x1":6295,"y1":9025,"x2":75,"y2":9025,"thick":150,"just":"center","kind":"existing","height":2400,"segments":[{"type":"wall","len":1495},{"type":"windowSliding","len":3400,"bot":0,"ht":2000,"panels":4}],"ext0":75,"ext1":75},
       {"id":"xrz64g1jff69","x1":75,"y1":9025,"x2":75,"y2":75,"thick":150,"just":"center","kind":"existing","height":2400,"segments":[{"type":"wall","len":1625},{"type":"windowSliding","len":1800,"panels":2},{"type":"wall","len":2900},{"type":"windowSliding","len":1700,"panels":2}],"ext0":75,"ext1":75},
-      {"id":"sbwzumxeff69","x1":75,"y1":3640,"x2":5100.07,"y2":3640,"thick":90,"just":"center","kind":"existing","height":2400,"segments":[{"type":"wall","len":75},{"type":"door","len":800},{"type":"wall","len":2300},{"type":"door","len":750}],"ext0":75,"ext1":95.07,"dim":"left","innerMode":true,"inner":4855},
+      {"id":"sbwzumxeff69","x1":75,"y1":3640,"x2":5100.07,"y2":3640,"thick":90,"just":"center","kind":"existing","height":2400,"segments":[{"type":"wall","len":75},{"type":"door","len":800},{"type":"wall","len":2300},{"type":"door","len":750}],"ext0":75,"ext1":95.07,"innerMode":true,"inner":4855},
       {"id":"am0hvy2dff69","x1":3205.23,"y1":69.9,"x2":3205.23,"y2":3634.9,"thick":120,"just":"center","kind":"existing","height":2400,"segments":[],"ext0":80.1,"ext1":39.9},
-      {"id":"m1ssaoqrff69","x1":5050,"y1":75,"x2":5050,"y2":1990,"thick":90,"just":"center","kind":"existing","height":2400,"segments":[],"ext0":75,"ext1":0,"dim":"left","innerMode":true,"inner":1840},
-      {"id":"591r58r2hg4p","x1":5050,"y1":1990,"x2":5050,"y2":3580,"thick":90,"kind":"existing","just":"center","dim":"left","segments":[],"innerMode":true,"ext0":0,"ext1":0,"height":2700,"inner":1590,"anchor":"start","assumeCorner":true},
-      {"id":"ehnuejjilnm9","x1":3205.23,"y1":1850.91,"x2":5072.28,"y2":1850.91,"thick":90,"kind":"existing","just":"center","dim":"left","segments":[{"type":"folding","len":963,"hinge":"start","side":"right","panels":2},{"type":"wall","len":776.77}],"innerMode":true,"ext0":60,"ext1":67.28,"height":2700,"inner":1739.77,"anchor":"start","assumeCorner":true},
-      {"id":"g9zbodcp175z","x1":5100.07,"y1":3640,"x2":6295.07,"y2":3640,"thick":90,"kind":"existing","just":"center","dim":"left","segments":[{"type":"door","len":980,"hinge":"start","side":"right"},{"type":"wall","len":139.93}],"innerMode":true,"ext0":0,"ext1":75.07,"height":2700,"inner":1120,"anchor":"start","assumeCorner":true}
+      {"id":"m1ssaoqrff69","x1":5050,"y1":75,"x2":5050,"y2":1990,"thick":90,"just":"center","kind":"existing","height":2400,"segments":[],"ext0":75,"ext1":0,"innerMode":true,"inner":1840},
+      {"id":"591r58r2hg4p","x1":5050,"y1":1990,"x2":5050,"y2":3580,"thick":90,"kind":"existing","just":"center","segments":[],"innerMode":true,"ext0":0,"ext1":0,"height":2700,"inner":1590,"anchor":"start","assumeCorner":true},
+      {"id":"ehnuejjilnm9","x1":3205.23,"y1":1850.91,"x2":5072.28,"y2":1850.91,"thick":90,"kind":"existing","just":"center","segments":[{"type":"folding","len":963,"hinge":"start","side":"right","panels":2},{"type":"wall","len":776.77}],"innerMode":true,"ext0":60,"ext1":67.28,"height":2700,"inner":1739.77,"anchor":"start","assumeCorner":true},
+      {"id":"g9zbodcp175z","x1":5100.07,"y1":3640,"x2":6295.07,"y2":3640,"thick":90,"kind":"existing","just":"center","segments":[{"type":"door","len":980,"hinge":"start","side":"right"},{"type":"wall","len":139.93}],"innerMode":true,"ext0":0,"ext1":75.07,"height":2700,"inner":1120,"anchor":"start","assumeCorner":true}
     ],
     "columns": [],
     "fixtures": [
@@ -45,7 +46,15 @@
       {"id":"jjxhi8ahff69","text":"玄関","x":5600,"y":1100},
       {"id":"7d0xadqd0t9n","x":5736.41,"y":2939.63,"text":"廊下","sub":"","size":3.5}
     ],
-    "dims": [],
+    "dims": [
+      {"id":"sd1","x1":0,"y1":0,"x2":6370,"y2":0,"offset":-13},
+      {"id":"sd2","x1":0,"y1":0,"x2":3205,"y2":0,"offset":-7},
+      {"id":"sd3","x1":3205,"y1":0,"x2":5050,"y2":0,"offset":-7},
+      {"id":"sd4","x1":5050,"y1":0,"x2":6370,"y2":0,"offset":-7},
+      {"id":"sd5","x1":0,"y1":9100,"x2":0,"y2":0,"offset":-13},
+      {"id":"sd6","x1":0,"y1":9100,"x2":0,"y2":3640,"offset":-7},
+      {"id":"sd7","x1":0,"y1":3640,"x2":0,"y2":0,"offset":-7}
+    ],
     "zones": [],
     "floors": [
       {"id":"s5uca2biff69","type":"flooring","x":150,"y":3700,"w":6070,"h":5250},
