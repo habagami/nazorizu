@@ -1,53 +1,75 @@
-// 壁と室名まで入った架空のサンプル図面(展開図・パース・見積の確認用)
+// 架空のサンプル図面(展開図・パース・見積の確認用)
+// アプリで作った架空の図面を取り込んだもの。
+// 直すときはアプリで図面を直し、そのデータから作り直す。
 // 実在の物件の図面・物件名・部屋番号・会社名は入れないこと。
 (function () {
   const NZ = window.NZ;
 
+  const DATA = {
+    "walls": [
+      {"id":"ivqxj7r8ff69","x1":75,"y1":75,"x2":6295,"y2":75,"thick":150,"just":"center","kind":"existing","height":2400,"segments":[{"type":"wall","len":5225},{"type":"entrance","len":800}],"ext0":75,"ext1":75},
+      {"id":"xvfkr0frff69","x1":6295,"y1":75,"x2":6295,"y2":9025,"thick":150,"just":"center","kind":"existing","height":2400,"segments":[],"ext0":75,"ext1":75},
+      {"id":"0nw1eb68ff69","x1":6295,"y1":9025,"x2":75,"y2":9025,"thick":150,"just":"center","kind":"existing","height":2400,"segments":[{"type":"wall","len":1495},{"type":"windowSliding","len":3400,"bot":0,"ht":2000,"panels":4}],"ext0":75,"ext1":75},
+      {"id":"xrz64g1jff69","x1":75,"y1":9025,"x2":75,"y2":75,"thick":150,"just":"center","kind":"existing","height":2400,"segments":[{"type":"wall","len":1625},{"type":"windowSliding","len":1800,"panels":2},{"type":"wall","len":2900},{"type":"windowSliding","len":1700,"panels":2}],"ext0":75,"ext1":75},
+      {"id":"sbwzumxeff69","x1":75,"y1":3640,"x2":5100.07,"y2":3640,"thick":90,"just":"center","kind":"existing","height":2400,"segments":[{"type":"wall","len":75},{"type":"door","len":800},{"type":"wall","len":2300},{"type":"door","len":750}],"ext0":75,"ext1":95.07,"dim":"left","innerMode":true,"inner":4855},
+      {"id":"am0hvy2dff69","x1":3205.23,"y1":69.9,"x2":3205.23,"y2":3634.9,"thick":120,"just":"center","kind":"existing","height":2400,"segments":[],"ext0":80.1,"ext1":39.9},
+      {"id":"m1ssaoqrff69","x1":5050,"y1":75,"x2":5050,"y2":1990,"thick":90,"just":"center","kind":"existing","height":2400,"segments":[],"ext0":75,"ext1":0,"dim":"left","innerMode":true,"inner":1840},
+      {"id":"591r58r2hg4p","x1":5050,"y1":1990,"x2":5050,"y2":3580,"thick":90,"kind":"existing","just":"center","dim":"left","segments":[],"innerMode":true,"ext0":0,"ext1":0,"height":2700,"inner":1590,"anchor":"start","assumeCorner":true},
+      {"id":"ehnuejjilnm9","x1":3205.23,"y1":1850.91,"x2":5072.28,"y2":1850.91,"thick":90,"kind":"existing","just":"center","dim":"left","segments":[{"type":"folding","len":963,"hinge":"start","side":"right","panels":2},{"type":"wall","len":776.77}],"innerMode":true,"ext0":60,"ext1":67.28,"height":2700,"inner":1739.77,"anchor":"start","assumeCorner":true},
+      {"id":"g9zbodcp175z","x1":5100.07,"y1":3640,"x2":6295.07,"y2":3640,"thick":90,"kind":"existing","just":"center","dim":"left","segments":[{"type":"door","len":980,"hinge":"start","side":"right"},{"type":"wall","len":139.93}],"innerMode":true,"ext0":0,"ext1":75.07,"height":2700,"inner":1120,"anchor":"start","assumeCorner":true}
+    ],
+    "columns": [],
+    "fixtures": [
+      {"id":"klvs213jff69","type":"kitchen","x":5895,"y":6845.71,"w":2550,"d":650,"h":850,"rot":90,"label":"","model":""},
+      {"id":"i7bcxbhkff69","type":"fridge","x":5870,"y":8600,"w":700,"d":700,"h":1800,"rot":90,"label":"","model":""},
+      {"id":"t2scp9m7ff69","type":"table","x":2440.29,"y":5462.8,"w":1350,"d":800,"h":700,"rot":180,"label":"","model":""},
+      {"id":"7o7qdoa8ff69","type":"chair","x":2134.27,"y":4746.8,"w":450,"d":500,"h":800,"rot":0,"label":"","model":""},
+      {"id":"98vxebgiff69","type":"chair","x":2147.28,"y":6182.39,"w":450,"d":500,"h":800,"rot":180,"label":"","model":""},
+      {"id":"wxtnwcpzff69","type":"sofa","x":2237.98,"y":7915.87,"w":2000,"d":900,"h":800,"rot":90,"label":"","model":""},
+      {"id":"p7y04x73ff69","type":"tvboard","x":437.74,"y":7888.79,"w":1500,"d":450,"h":450,"rot":270,"label":"","model":""},
+      {"id":"f797034lff69","type":"bed","x":1175,"y":800,"w":1250,"d":2050,"h":450,"rot":270,"label":"","model":""},
+      {"id":"r5ychcgrff69","type":"storage","x":2772.82,"y":1050,"w":1800,"d":600,"h":2000,"rot":90,"label":"","model":""},
+      {"id":"5g3slrtiff69","type":"bath","x":4135,"y":950,"w":1740,"d":1600,"h":2000,"rot":0,"label":"","model":""},
+      {"id":"zutzpwz5ff69","type":"vanity","x":4755,"y":2410,"w":750,"d":500,"h":1850,"rot":270,"label":"","model":""},
+      {"id":"2rv7abvkff69","type":"shoebox","x":6045,"y":1500,"w":900,"d":350,"h":900,"rot":90,"label":"","model":""},
+      {"id":"40d44ud6m4u4","x":4685,"y":3260,"type":"washpan","w":640,"d":640,"h":100,"rot":0,"model":"","label":""},
+      {"id":"3rklgyk33szx","type":"chair","x":2856.69,"y":4712.51,"w":450,"d":500,"h":800,"rot":0,"label":"","model":""},
+      {"id":"b1zzq5ku3wmm","type":"chair","x":2839.56,"y":6177.54,"w":450,"d":500,"h":800,"rot":180,"label":"","model":""},
+      {"id":"ozu2dul349kb","x":1166.35,"y":7835.33,"type":"table","w":1000,"d":500,"h":400,"rot":90,"model":"","label":""},
+      {"id":"xku1qzl5cedt","x":4609.06,"y":6513.18,"type":"counter","w":1800,"d":450,"h":700,"rot":90,"model":"","label":""}
+    ],
+    "labels": [
+      {"id":"wmd8qo0iff69","text":"LDK","x":3000,"y":8000},
+      {"id":"rw0m34d1ff69","text":"寝室","x":1900,"y":2300},
+      {"id":"rdn3cm25ff69","text":"浴室","x":4350,"y":500},
+      {"id":"jjxhi8ahff69","text":"玄関","x":5600,"y":1100},
+      {"id":"7d0xadqd0t9n","x":5736.41,"y":2939.63,"text":"廊下","sub":"","size":3.5}
+    ],
+    "dims": [],
+    "zones": [],
+    "floors": [
+      {"id":"s5uca2biff69","type":"flooring","x":150,"y":3700,"w":6070,"h":5250},
+      {"id":"av2rp1r7ff69","type":"flooring","x":150,"y":150,"w":3002.89,"h":3430},
+      {"id":"lh9d4qxyn8r4","type":"flooring","size":150,"dir":"h","showName":false,"x":5072.28,"y":1850.91,"w":1223,"h":1789},
+      {"id":"lx3tvdh60lkm","type":"tile","size":300,"dir":"h","showName":false,"x":5050,"y":75,"w":1167,"h":1755}
+    ],
+    "est": {"items":{},"extra":[],"taxRate":10},
+    "pers": {"rooms":{"rw0m34d1ff69":{"lights":{"ceiling":1},"floor":{"pattern":"wood","color":"#5a3d2b","maker":"サンゲツ"},"wall":{"pattern":"cloth","color":"#cfcdc8","maker":"サンゲツ"},"ceil":{"pattern":"cloth","color":"#f4f2ee"},"base":{"color":"#f4f2ee"},"door":{"color":"#b98a58"},"sill":{"color":"#6b4a32"}},"wmd8qo0iff69":{"lights":{"pendant":2,"ceiling":1,"maker":"パナソニック","pos":{"ceiling":[[0.4366,0.8072]],"down":[[0.9555,0.7502],[0.9555,0.5033],[0.7414,0.6268],[0.7414,0.4653]]},"down":4,"tone":"neutral"},"floor":{"pattern":"sheet","color":"#e8e4dc","maker":"サンゲツ"},"wall":{"pattern":"plaster","color":"#f1ece1","maker":"サンゲツ"},"base":{"color":"#6b4a32"},"door":{"color":"#6b4a32"},"built":{"klvs213jff69":{"color":"#6b4a32"},"xku1qzl5cedt":{"color":"#6b4a32"}},"faces":{"A":{"pattern":"cloth","color":"#e3d6c2","maker":"","code":""},"B":{"pattern":"plaster","color":"#ddceb4","maker":"","code":""},"C":{"pattern":"plaster","color":"#ddceb4","maker":"","code":""},"D":{"pattern":"plaster","color":"#ddceb4","maker":"","code":""}}},"rdn3cm25ff69":{"floor":{"pattern":"wood","color":"#5a3d2b","maker":"サンゲツ"},"wall":{"pattern":"cloth","color":"#cfcdc8","maker":"サンゲツ"},"ceil":{"pattern":"cloth","color":"#f4f2ee"},"base":{"color":"#f4f2ee"},"door":{"color":"#b98a58"},"sill":{"color":"#6b4a32"}},"jjxhi8ahff69":{"floor":{"pattern":"wood","color":"#5a3d2b","maker":"サンゲツ"},"wall":{"pattern":"cloth","color":"#cfcdc8","maker":"サンゲツ"},"ceil":{"pattern":"cloth","color":"#f4f2ee"},"base":{"color":"#f4f2ee"},"door":{"color":"#b98a58"},"sill":{"color":"#6b4a32"}}}},
+    "grid": {"xs":[],"ys":[],"visible":true,"ext":1500},
+    "ignoredIssues": [
+      "segsum:6dnoq42mgdgo",
+      "gap:6dnoq42mgdgo,am0hvy2dff69:2",
+      "swing:5g3slrtiff69,6dnoq42mgdgo:45",
+      "gap:591r58r2hg4p,sbwzumxeff69:2",
+      "opposite:591r58r2hg4p,am0hvy2dff69,m1ssaoqrff69"
+    ]
+  };
+
   NZ.makeSample = function (settings) {
+    // 会社名・作成者・許認可番号などは、使う人の設定から入る
     const p = NZ.newProject(settings);
+    Object.assign(p, JSON.parse(JSON.stringify(DATA)));
     p.meta.name = 'サンプル図面（架空の間取り・壁入り）';
-
-    const W = (x1, y1, x2, y2, thick, kind, segments) => ({ id: NZ.uid(), x1, y1, x2, y2, thick, just: 'center', kind, height: 2400, segments: segments || [] });
-    const gap = (len) => ({ type: 'wall', len });
-    const open = (type, len, more) => Object.assign({ type, len }, more);
-
-    p.walls = [
-      // 外周(時計回り)
-      W(75, 75, 6295, 75, 150, 'existing', [gap(5225), open('entrance', 800)]),
-      W(6295, 75, 6295, 9025, 150, 'existing'),
-      W(6295, 9025, 75, 9025, 150, 'existing', [gap(1495), open('windowSliding', 3400, { bot: 0, ht: 2000, panels: 4 })]),
-      W(75, 9025, 75, 75, 150, 'existing', [gap(1625), open('windowSliding', 1800, { panels: 2 }), gap(2900), open('windowSliding', 1700, { panels: 2 })]),
-      // 間仕切り
-      W(75, 3640, 6295, 3640, 120, 'existing', [gap(1125), open('door', 800), gap(1850), open('door', 750)]),
-      W(3640, 75, 3640, 3640, 120, 'existing'),
-      W(5050, 75, 5050, 2050, 120, 'existing'),
-      W(3640, 2050, 6295, 2050, 120, 'existing', [gap(510), open('door', 750)]),
-    ];
-
-    const L = (text, x, y) => ({ id: NZ.uid(), text, x, y });
-    p.labels = [L('LDK', 3000, 8000), L('寝室', 1900, 2300), L('浴室', 4350, 500), L('玄関', 5600, 1100), L('廊下', 5100, 2900)];
-
-    p.floors = [
-      { id: NZ.uid(), type: 'flooring', x: 150, y: 3700, w: 6070, h: 5250 },
-      { id: NZ.uid(), type: 'flooring', x: 150, y: 150, w: 3430, h: 3430 },
-    ];
-
-    // x, y は中心。rot は背面の向き(0=上 90=右 180=下 270=左)
-    const F = (type, x, y, w, d, h, rot) => ({ id: NZ.uid(), type, x, y, w, d, h, rot, label: '', model: '' });
-    p.fixtures = [
-      F('kitchen', 5895, 5900, 2550, 650, 850, 90),
-      F('fridge', 5870, 7600, 700, 700, 1800, 90),
-      F('table', 4150, 5600, 1350, 800, 700, 90),
-      F('chair', 3500, 5600, 450, 500, 800, 270),
-      F('chair', 4800, 5600, 450, 500, 800, 90),
-      F('sofa', 2350, 6500, 2000, 900, 800, 90),
-      F('tvboard', 375, 6500, 1500, 450, 450, 270),
-      F('bed', 1175, 800, 1250, 2050, 450, 270),
-      F('storage', 3280, 1100, 1800, 600, 2000, 90),
-      F('bath', 4345, 950, 1200, 1600, 2000, 0),
-      F('vanity', 5970, 2850, 750, 500, 1850, 90),
-      F('shoebox', 6045, 1500, 900, 350, 900, 90),
-    ];
     return p;
   };
 })();
