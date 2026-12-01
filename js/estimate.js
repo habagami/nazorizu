@@ -47,7 +47,7 @@
         floorsByType[fl.type] = (floorsByType[fl.type] || 0) + a;
         usedFloor.add(fl.id);
       }
-      rooms.push({ id: room.id, ids: room.ids, pers: complete ? NZ.persOf(p, room) : null, windows: complete && NZ.persOf(p, room) ? NZ.persWindows(p, room) : [], name: room.label || room.name, complete, missing, floorArea, ceilArea: floorArea, wallArea, perimeter, baseboard: Math.max(0, perimeter - doorW), crown: perimeter, CH: ef.CH, floors });
+      rooms.push({ id: room.id, ids: room.ids, pers: complete ? NZ.persOf(p, room) : null, windows: complete && NZ.persOf(p, room) ? NZ.persWindows(p, room) : [], built: complete ? Object.entries((NZ.persOf(p, room) || {}).built || {}).map(([id, v]) => Object.assign({ type: ((p.fixtures || []).find((f) => f.id === id) || {}).type }, v)) : [], name: room.label || room.name, complete, missing, floorArea, ceilArea: floorArea, wallArea, perimeter, baseboard: Math.max(0, perimeter - doorW), crown: perimeter, CH: ef.CH, floors });
     }
     // 部屋に入っていない床の範囲は、囲んだ範囲そのままの面積(壁芯までの範囲のため、やや大きめ)
     let floorOutside = 0;
@@ -88,6 +88,7 @@
       if (row.key === 'wall') list = withPers.flatMap((r) => [r.pers.wall, ...Object.values(r.pers.faces || {})]);
       else if (row.key === 'ceil') list = withPers.map((r) => r.pers.ceil);
       else if (row.key === 'baseboard') list = withPers.map((r) => r.pers.base);
+      else if (row.key.startsWith('fix:')) list = withPers.flatMap((r) => r.built.filter((x) => x.type === row.key.slice(4)));
       else if (row.key.startsWith('floor:')) list = withPers.filter((r) => r.floors[row.key.slice(6)]).map((r) => r.pers.floor);
       const t = prod(list);
       if (t) row.model = t;
@@ -163,7 +164,7 @@
     const picked = (r) => {
       const s = r.pers;
       if (!s) return '';
-      return [['床', s.floor], ['壁', s.wall], ...Object.entries(s.faces || {}).map(([k, v]) => [k + '面', v]), ['天井', s.ceil], ['巾木', s.base]]
+      return [['床', s.floor], ['壁', s.wall], ...Object.entries(s.faces || {}).map(([k, v]) => [k + '面', v]), ['天井', s.ceil], ['巾木', s.base], ['敷居', s.sill], ...r.built.map((x) => [(NZ.FIXTURE_TYPES[x.type] || {}).label || '家具', x])]
         .filter(([, v]) => NZ.persProduct(v)).map(([k, v]) => `${k}: ${esc(NZ.persProduct(v))}`).join('<br>');
     };
     const anyPicked = q.rooms.some(picked);

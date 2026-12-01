@@ -409,6 +409,23 @@ label.chk input { width: 24px; height: 24px; accent-color: var(--shu); }
 .pers-sw input[type=color] { width: 40px; height: 40px; border: 0; padding: 0; background: none; cursor: pointer; }
 .pers-prod { display: flex; gap: 6px; }
 .pers-prod select { flex: 0 0 46%; }
+.pers-faces { display: flex; gap: 4px; }
+.pers-panel .pers-faces button { flex: 1; min-height: 44px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font-weight: 700; cursor: pointer; padding: 0; white-space: nowrap; font-size: 14px; min-width: 0; }
+.pers-panel .pers-faces button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.pers-lp { display: flex; flex-direction: column; gap: 6px; }
+.pers-lp svg { width: 100%; max-height: 360px; background: #fff; border: 1.5px solid var(--line); border-radius: 10px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pers-lp .room { fill: #faf8f3; stroke: #6b6f76; }
+.pers-lp .f { fill: #e8e4da; stroke: none; }
+.pers-lp text { text-anchor: middle; fill: var(--muted); font-weight: 700; }
+.pers-lp .dot { cursor: grab; }
+.pers-lp .hit { fill: transparent; }
+.pers-lp .down .mk { fill: #E2552D; stroke: #fff; }
+.pers-lp .ceiling .mk { fill: rgba(240,180,40,.75); stroke: #8a5f10; }
+.pers-lp .pendant .mk { fill: #2f3b4a; stroke: #f0b428; }
+.pers-lp-info i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin: 0 4px 0 8px; }
+.pers-lp-info i.down { background: #E2552D; }
+.pers-lp-info i.ceiling { background: #f0b428; }
+.pers-lp-info i.pendant { background: #2f3b4a; }
 .pers-check { display: flex; gap: 8px; align-items: center; min-height: 40px; font-weight: 700; }
 .pers-check input { width: 22px; height: 22px; }
 .pers-panel .pers-wide { border: 1.5px dashed var(--shu); color: var(--shu-dark); background: transparent; border-radius: 12px; min-height: 46px; cursor: pointer; font-weight: 700; margin-top: 12px; width: 100%; }

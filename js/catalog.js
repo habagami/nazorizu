@@ -165,6 +165,42 @@
   };
   NZ.PERS_CURTAINS = { drape: 'カーテン(ドレープ+レース)', lace: 'レースのみ', roll: 'ロールスクリーン', blind: 'ブラインド' };
   NZ.PERS_LIGHTS = { down: { label: 'ダウンライト', unit: '台' }, ceiling: { label: 'シーリングライト', unit: '台' }, pendant: { label: 'ペンダントライト', unit: '台' }, indirect: { label: '間接照明', unit: '箇所' } };
+  // 色を選べる作り付けの家具・設備
+  NZ.PERS_BUILT = ['kitchen', 'vanity', 'shoebox', 'storage', 'shelf', 'counter', 'wallcab'];
+  NZ.PERS_BUILT_COLORS = NZ.PERS_MATERIALS.trim.concat([['#e3d6c2', 'ベージュ'], ['#7f9078', '緑'], ['#3f4d66', '紺']]);
+  NZ.PERS_SILL = '#6b4a32'; // 扉・戸の下の敷居(見切り)の既定の色
+  NZ.persBuilt = function (p, room) {
+    const b = NZ.elevFaces(p, room).bounds;
+    return (p.fixtures || []).filter((f) => !f.detected && NZ.PERS_BUILT.includes(f.type) && f.x > b.x0 && f.x < b.x1 && f.y > b.y0 && f.y < b.y1);
+  };
+  // 照明の位置(図面の座標 mm)。動かした分は部屋の中の割合 [0〜1, 0〜1] で lights.pos に持ち、残りは自動配置
+  NZ.persLightPos = function (p, room, lights) {
+    const b = NZ.elevFaces(p, room).bounds, W = b.x1 - b.x0, D = b.y1 - b.y0, L = lights || {};
+    const cx = b.x0 + W / 2, cy = b.y0 + D / 2;
+    const down = [], nd = Math.min(24, +L.down || 0);
+    if (nd) {
+      // 部屋の縦横の比に合わせて、等間隔に並べる
+      const cols = Math.min(nd, Math.max(1, Math.round(Math.sqrt((nd * W) / D)))), rows = Math.ceil(nd / cols);
+      for (let i = 0; i < nd; i++) {
+        const r = Math.floor(i / cols), inRow = r === rows - 1 ? nd - cols * (rows - 1) : cols;
+        down.push([b.x0 + (W * (i - r * cols + 0.5)) / inRow, b.y0 + (D * (r + 0.5)) / rows]);
+      }
+    }
+    // ペンダントは、テーブルがあればその上、なければ部屋の中央
+    const pendant = [], np = Math.min(3, +L.pendant || 0);
+    const t = (p.fixtures || []).find((f) => !f.detected && f.type === 'table' && f.x > b.x0 && f.x < b.x1 && f.y > b.y0 && f.y < b.y1);
+    const alongX = t ? ((((+t.rot || 0) % 180) + 180) % 180 === 0 ? t.w >= t.d : t.d > t.w) : W >= D;
+    for (let i = 0; i < np; i++) {
+      const o = (i - (np - 1) / 2) * 450;
+      pendant.push([(t ? t.x : cx) + (alongX ? o : 0), (t ? t.y : cy) + (alongX ? 0 : o)]);
+    }
+    const out = { down, ceiling: +L.ceiling ? [[cx, cy]] : [], pendant };
+    for (const k of Object.keys(out)) {
+      const saved = (L.pos || {})[k] || [];
+      out[k] = out[k].map((q, i) => (saved[i] ? [b.x0 + W * saved[i][0], b.y0 + D * saved[i][1]] : q));
+    }
+    return out;
+  };
   // 部屋の仕上げの指定。室名がまとめられた部屋は、どの室名の id でも引ける
   NZ.persOf = (p, room) => { const all = (p.pers && p.pers.rooms) || {}; for (const id of room.ids || [room.id]) if (all[id]) return all[id]; return null; };
   NZ.persProduct = (s) => (s ? [s.maker, s.code].filter(Boolean).join(' ') : '');

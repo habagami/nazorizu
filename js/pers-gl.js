@@ -217,6 +217,11 @@
           rect(mat('#55504a'), h0, h1, bot, top, D + 0.01);
           frame(trim);
         }
+        // 扉・戸の下の敷居(床の境目の木)。壁を透かして見るときも、床に残す
+        if (!/^window/.test(it.type) && bot < 0.02) {
+          const a = F.at(h0, 0, -0.09), c2 = F.at(h1, 0, 0.08);
+          S.box(mat(spec.sill.color, { pattern: 'woodwall' }), null, (a[0] + c2[0]) / 2, 0, (a[2] + c2[2]) / 2, Math.abs(c2[0] - a[0]), 0.03, Math.abs(c2[2] - a[2]));
+        }
         // カーテン
         const win = /^window/.test(it.type) && windows.find((x) => x.face === f.key && Math.abs(x.item.h0 - it.h0) < 1);
         const cur = win && (spec.curtains || {})[win.key];
@@ -296,6 +301,10 @@
       const sh = S.add(mat('#000000', { alpha: 0.16, emissive: 1 }), grp);
       const P = (x, z) => [X + x * cs - z * sn, 0.003, Z + x * sn + z * cs];
       if (f.type !== 'wallcab') S.quad(sh, P(-w / 2 - 0.03, d / 2 + 0.03), P(w / 2 + 0.03, d / 2 + 0.03), P(w / 2 + 0.03, -d / 2 - 0.03), P(-w / 2 - 0.03, -d / 2 - 0.03), [0, 1, 0]);
+      // 作り付けの家具に色を指定したとき(木の色は木目にする)
+      const chosen = NZ.PERS_BUILT.includes(f.type) && (spec.built || {})[f.id];
+      const own = chosen && chosen.color ? mat(chosen.color, { pattern: /^#(d9bd92|b98a58|6b4a32)$/i.test(chosen.color) ? 'woodwall' : null }) : null;
+      const body = own || (['kitchen', 'vanity', 'wallcab'].includes(f.type) ? white : wood);
       const legs = (m, y1, inset, t) => { for (const i of [-1, 1]) for (const j of [-1, 1]) bx(m, i * (w / 2 - inset), j * (d / 2 - inset), 0, t, y1, t); };
       const doors = (m, y0, y1, n) => { for (let i = 1; i < n; i++) bx(dark, -w / 2 + (w * i) / n, d / 2, y0, 0.006, y1, 0.004); };
       if (f.type === 'table' || f.type === 'desk') {
@@ -320,10 +329,10 @@
         bx(wood, 0, 0, 0.06, w, h, d); doors(wood, 0.08, h - 0.02, 3);
         bx(dark, 0, -d / 4, h, 0.3, h + 0.05, 0.2); bx(mat('#17181b'), 0, -d / 4, h + 0.05, Math.min(1.25, w * 0.8), h + 0.75, 0.04);
       } else if (f.type === 'kitchen' || f.type === 'counter') {
-        bx(f.type === 'kitchen' ? white : wood, 0, 0, 0, w, h - 0.04, d - 0.02);
-        bx(f.type === 'kitchen' ? metal : wood, 0, 0, h - 0.04, w, h, d);
+        bx(body, 0, 0, 0, w, h - 0.04, d - 0.02);
+        bx(f.type === 'kitchen' ? metal : body, 0, 0, h - 0.04, w, h, d);
         if (f.type === 'kitchen') {
-          doors(white, 0.1, h - 0.1, Math.max(2, Math.round(w / 0.6)));
+          doors(body, 0.1, h - 0.1, Math.max(2, Math.round(w / 0.6)));
           bx(mat('#8d9195'), -w * 0.25, 0.02, h, Math.min(0.7, w * 0.3), h + 0.002, d * 0.6);
           bx(dark, w * 0.27, 0.02, h, Math.min(0.6, w * 0.26), h + 0.008, d * 0.6);
           cy(metal, -w * 0.25, -d / 2 + 0.1, h, 0.018, h + 0.25, 0.018); bx(metal, -w * 0.25, -d / 2 + 0.19, h + 0.23, 0.03, h + 0.26, 0.18);
@@ -332,7 +341,7 @@
         bx(white, 0, -d / 2 + 0.1, 0.35, w, Math.max(0.55, h), 0.18);
         cy(white, 0, 0.08, 0, 0.13, 0.38, Math.min(0.19, w / 2)); cy(white, 0, 0.08, 0.38, Math.min(0.2, w / 2), 0.42, Math.min(0.2, w / 2));
       } else if (f.type === 'vanity') {
-        bx(white, 0, 0, 0, w, 0.8, d); bx(metal, 0, 0, 0.8, w, 0.83, d); doors(white, 0.1, 0.75, 2);
+        bx(body, 0, 0, 0, w, 0.8, d); bx(metal, 0, 0, 0.8, w, 0.83, d); doors(body, 0.1, 0.75, 2);
         bx(mat('#b8cbd6', { emissive: 0.3 }), 0, -d / 2 + 0.02, 1.05, w - 0.04, h, 0.02);
       } else if (f.type === 'bath') {
         const bt = S.add(mat('#dfe6e8', { pattern: 'tile' }), grp);
@@ -347,10 +356,10 @@
         bx(mat('#d5d7d8'), 0, 0, 0, w, h, d); bx(dark, 0, d / 2, h * 0.42, w, h * 0.42 + 0.008, 0.004); bx(metal, w * 0.36, d / 2 + 0.015, h * 0.5, 0.025, h * 0.75, 0.025);
       } else if (f.type === 'wallcab') {
         const y = Math.min(CH - h - 0.02, 1.6);
-        bx(white, 0, 0, y, w, y + h, d); doors(white, y, y + h, Math.max(2, Math.round(w / 0.45)));
+        bx(body, 0, 0, y, w, y + h, d); doors(body, y, y + h, Math.max(2, Math.round(w / 0.45)));
       } else {
-        bx(f.type === 'other' || f.type === 'loose' ? mat('#c9c6c0') : wood, 0, 0, 0, w, h, d);
-        if (f.type === 'storage' || f.type === 'shoebox') doors(wood, 0.04, h - 0.04, Math.max(2, Math.round(w / 0.45)));
+        bx(f.type === 'other' || f.type === 'loose' ? mat('#c9c6c0') : body, 0, 0, 0, w, h, d);
+        if (f.type === 'storage' || f.type === 'shoebox') doors(body, 0.04, h - 0.04, Math.max(2, Math.round(w / 0.45)));
       }
     }
 
@@ -360,44 +369,36 @@
     const gain = night ? 1 : 0.22;
     const glow = mat(tone[0], { emissive: 1 });
     const col = (k) => tone[1].map((v) => v * k * gain);
-    const nd = Math.min(24, +L.down || 0);
-    if (nd) {
-      // 部屋の縦横の比に合わせて、等間隔に並べる
-      let cols = Math.max(1, Math.round(Math.sqrt((nd * W) / Dp)));
-      cols = Math.min(cols, nd);
-      const rows = Math.ceil(nd / cols);
-      for (let i = 0; i < nd; i++) {
-        const r = Math.floor(i / cols), inRow = r === rows - 1 ? nd - cols * (rows - 1) : cols;
-        const x = x0 + (W * (i - r * cols + 0.5)) / inRow, z = z0 + (Dp * (r + 0.5)) / rows;
-        S.cyl(mat('#e9e9e6'), 'ceil', x, CH - 0.012, z, 0.065, CH, 0.065);
-        S.cyl(glow, 'ceil', x, CH - 0.014, z, 0.045, CH - 0.012, 0.045);
-        lights.push({ p: [x, CH - 0.06, z], c: col(Math.min(0.62, 2.4 / nd + 0.12)), k: 0.38, spot: 1 });
-      }
+    const pos = NZ.persLightPos(p, room, L);
+    const nd = pos.down.length;
+    for (const [mx, mz] of pos.down) {
+      const x = mx / 1000, z = mz / 1000;
+      S.cyl(mat('#e9e9e6'), 'ceil', x, CH - 0.012, z, 0.065, CH, 0.065);
+      S.cyl(glow, 'ceil', x, CH - 0.014, z, 0.045, CH - 0.012, 0.045);
+      lights.push({ p: [x, CH - 0.06, z], c: col(Math.min(0.62, 2.4 / nd + 0.12)), k: 0.38, spot: 1 });
     }
-    if (+L.ceiling) {
-      S.cyl(glow, 'ceil', cx, CH - 0.09, cz, 0.28, CH - 0.01, 0.32);
-      lights.push({ p: [cx, CH - 0.35, cz], c: col(0.8), k: 0.14, spot: 0 });
+    for (const [mx, mz] of pos.ceiling) {
+      S.cyl(glow, 'ceil', mx / 1000, CH - 0.09, mz / 1000, 0.28, CH - 0.01, 0.32);
+      lights.push({ p: [mx / 1000, CH - 0.35, mz / 1000], c: col(0.8), k: 0.14, spot: 0 });
     }
-    const np = Math.min(3, +L.pendant || 0);
-    if (np) {
-      // テーブルがあればその上、なければ部屋の中央
-      const t = tables[0];
-      const px = t ? t.x / 1000 : cx, pz = t ? t.y / 1000 : cz;
-      const alongX = t ? ((((+t.rot || 0) % 180) + 180) % 180 === 0 ? t.w >= t.d : t.d > t.w) : W >= Dp;
-      const y = Math.min(1.55, CH - 0.5);
-      for (let i = 0; i < np; i++) {
-        const o = (i - (np - 1) / 2) * 0.45, x = px + (alongX ? o : 0), z = pz + (alongX ? 0 : o);
-        S.cyl(mat('#2f3033'), null, x, y + 0.16, z, 0.006, CH, 0.006, false, 8);
-        S.cyl(mat('#3a3b3f'), null, x, y, z, 0.17, y + 0.17, 0.05, false);
-        S.cyl(glow, null, x, y + 0.02, z, 0.07, y + 0.07, 0.04);
-        lights.push({ p: [x, y - 0.02, z], c: col(0.55 / Math.sqrt(np)), k: 0.5, spot: 1 });
-      }
+    const np = pos.pendant.length;
+    for (const [mx, mz] of pos.pendant) {
+      const x = mx / 1000, z = mz / 1000, y = Math.min(1.55, CH - 0.5);
+      S.cyl(mat('#2f3033'), null, x, y + 0.16, z, 0.006, CH, 0.006, false, 8);
+      S.cyl(mat('#3a3b3f'), null, x, y, z, 0.17, y + 0.17, 0.05, false);
+      S.cyl(glow, null, x, y + 0.02, z, 0.07, y + 0.07, 0.04);
+      lights.push({ p: [x, y - 0.02, z], c: col(0.55 / Math.sqrt(np)), k: 0.5, spot: 1 });
     }
     if (+L.indirect) {
-      // 北側(A面)の天井ぎわに、幕板で隠した光
-      S.box(finish(spec.ceil, 0), 'A', cx, CH - 0.16, z0 + 0.15, W, CH - 0.07, 0.02);
-      S.box(glow, 'A', cx, CH - 0.15, z0 + 0.07, W - 0.04, CH - 0.13, 0.05);
-      for (const t of [0.2, 0.5, 0.8]) lights.push({ p: [x0 + W * t, CH - 0.1, z0 + 0.12], c: col(0.3), k: 0.9, spot: 0 });
+      // 選んだ面の天井ぎわに、幕板で隠した光
+      const side = FR[L.side] ? L.side : 'A', F = FR[side], len = side === 'A' || side === 'C' ? W : Dp;
+      const bar = (m, h0, h1, y0, y1, d0, d1) => {
+        const a = F.at(h0, y0, d0), c = F.at(h1, y1, d1);
+        S.box(m, side, (a[0] + c[0]) / 2, y0, (a[2] + c[2]) / 2, Math.abs(c[0] - a[0]), y1, Math.abs(c[2] - a[2]));
+      };
+      bar(finish(spec.ceil, 0), 0, len, CH - 0.16, CH - 0.07, 0.14, 0.16);
+      bar(glow, 0.02, len - 0.02, CH - 0.15, CH - 0.13, 0.045, 0.095);
+      for (const t of [0.2, 0.5, 0.8]) lights.push({ p: F.at(len * t, CH - 0.1, 0.12), c: col(0.3), k: 0.9, spot: 0 });
     }
 
     return { meshes: S.meshes, lights: lights.slice(0, MAXL), min: [x0, 0, z0], max: [x1, CH, z1], W, D: Dp, CH, center: [cx, CH / 2, cz], night, fixtureLights: nd + (+L.ceiling || 0) + np + (+L.indirect || 0) };

@@ -6,7 +6,7 @@
   const esc = NZ.esc;
   const M = NZ.PERS_MATERIALS;
 
-  const view = { preset: 'corner', night: false, furniture: true, cam: null, roomKey: null, open: new Set(['floor', 'wall']) };
+  const view = { preset: 'corner', night: false, furniture: true, face: 'all', cam: null, roomKey: null, open: new Set(['floor', 'wall']) };
   let renderer = null, scene = null, raf = 0;
 
   const app = () => NZ.app;
@@ -38,6 +38,8 @@
       door: Object.assign({ color: M.trim[2][0] }, s.door),
       curtains: s.curtains || {},
       lights: s.lights || {},
+      sill: Object.assign({ color: NZ.PERS_SILL }, s.sill),
+      built: s.built || {},
     };
   }
   // 書き込み先(部屋の指定)。なければ作る
@@ -117,10 +119,24 @@
     const s = specOf(room), top = box.scrollTop;
     const wallColors = M.wall[s.wall.pattern].colors;
     const faces = NZ.elevFaces(P(), room).faces.filter((f) => !f.missing);
-    const faceRows = faces.map((f) => {
-      const v = s.faces[f.key], key = 'faces.' + f.key;
-      return `<b>${f.key}面(${f.dir})</b>${patternSelect(key, 'wall', v ? v.pattern : '', 'ほかの壁と同じ')}${v ? swatches(key, M.wall[v.pattern].colors, v.color) + product(key, v) : ''}`;
-    }).join('');
+    // 壁: 全部まとめて、または面ごと
+    if (view.face !== 'all' && !faces.some((f) => f.key === view.face)) view.face = 'all';
+    const chips = `<div class="pers-faces" role="group" aria-label="色を変える壁">${[['all', '全部']].concat(faces.map((f) => [f.key, f.key + '面'])).map(([k, l]) => `<button type="button" data-face="${k}" class="${view.face === k ? 'on' : ''}">${l}${s.faces[k] ? ' ●' : ''}</button>`).join('')}</div>`;
+    let wallBody;
+    if (view.face === 'all') {
+      wallBody = surface('wall', 'wall', s.wall) + (Object.keys(s.faces).length ? '<span class="note">●の面は、別に指定した色のままです。</span>' : '');
+    } else {
+      const own = s.faces[view.face], v = own || s.wall, key = 'faces.' + view.face, dir = faces.find((f) => f.key === view.face).dir;
+      wallBody = `<b>${view.face}面(${dir})だけの色</b>${patternSelect(key, 'wall', v.pattern)}${swatches(key, M.wall[v.pattern].colors, v.color)}${product(key, own)}` +
+        (own ? `<button type="button" class="pers-wide" data-reset="${view.face}">ほかの壁と同じに戻す</button>` : '<span class="note">今はほかの壁と同じです。色を選ぶと、この面だけ変わります。</span>');
+    }
+    // 作り付けの家具・設備
+    const builtList = NZ.persBuilt(P(), room);
+    const builtRows = builtList.length ? builtList.map((x) => {
+      const v = s.built[x.id] || {}, key = 'built.' + x.id;
+      const name = x.label || (NZ.FIXTURE_TYPES[x.type] || {}).label || x.type;
+      return `<b>${esc(name)}(幅 ${Math.round(x.w)})</b>${swatches(key, NZ.PERS_BUILT_COLORS, v.color || (['kitchen', 'vanity', 'wallcab'].includes(x.type) ? '#f4f2ee' : '#b98a58'))}${product(key, v)}`;
+    }).join('') : '<span class="note">この部屋には作り付けの家具・設備がありません。平面図の「家具」「設備」で置くと選べます。</span>';
     const wins = NZ.persWindows(P(), room);
     const curtainRows = wins.length ? wins.map((w) => {
       const v = s.curtains[w.key], key = 'curtains.' + w.key;
@@ -134,19 +150,76 @@
     const lightNote = Object.keys(NZ.PERS_LIGHTS).filter((k) => +L[k]).map((k) => NZ.PERS_LIGHTS[k].label).join('・');
     box.innerHTML =
       section('floor', '床', colorName(M.floor[s.floor.pattern].colors, s.floor.color), surface('floor', 'floor', s.floor)) +
-      section('wall', '壁', colorName(wallColors, s.wall.color), surface('wall', 'wall', s.wall)) +
-      section('faces', '面ごとに変える', Object.keys(s.faces).map((k) => k + '面').join('・'), faceRows) +
+      section('wall', '壁(面ごとに変えられます)', Object.keys(s.faces).length ? Object.keys(s.faces).sort().join('・') + '面は別の色' : colorName(wallColors, s.wall.color), chips + wallBody) +
       section('ceil', '天井', colorName(M.wall[s.ceil.pattern].colors, s.ceil.color), surface('ceil', 'wall', s.ceil)) +
-      section('trim', '巾木・建具の色', '', `<b>巾木</b>${swatches('base', M.trim, s.base.color)}${product('base', s.base)}<b>建具(戸・枠)</b>${swatches('door', M.trim, s.door.color)}${product('door', s.door)}`) +
+      section('trim', '巾木・建具・敷居の色', '', `<b>巾木</b>${swatches('base', M.trim, s.base.color)}${product('base', s.base)}<b>建具(戸・枠)</b>${swatches('door', M.trim, s.door.color)}${product('door', s.door)}<b>扉・戸の下の敷居(床の境目)</b>${swatches('sill', M.trim, s.sill.color)}${product('sill', s.sill)}`) +
+      section('built', '作り付け家具の色', builtList.length ? `${builtList.length}点` : 'なし', builtRows) +
       section('curtain', 'カーテン', wins.length ? `窓 ${wins.length}` : '窓なし', curtainRows) +
       section('light', '照明', lightNote || 'なし', `${count('down', [0, 1, 2, 3, 4, 6, 8, 9, 12, 16])}${check('ceiling')}${count('pendant', [0, 1, 2, 3])}${check('indirect')}
-        <label class="pers-check">光の色<select data-k="lights" data-f="tone">${[['warm', '電球色'], ['neutral', '温白色'], ['day', '昼白色']].map(([v, l]) => `<option value="${v}" ${(L.tone || 'warm') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>${product('lights', L)}`) +
+        <label class="pers-check">光の色<select data-k="lights" data-f="tone">${[['warm', '電球色'], ['neutral', '温白色'], ['day', '昼白色']].map(([v, l]) => `<option value="${v}" ${(L.tone || 'warm') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>${+L.indirect ? `<label class="pers-check">間接照明の位置<select data-k="lights" data-f="side">${faces.map((f) => `<option value="${f.key}" ${(L.side || 'A') === f.key ? 'selected' : ''}>${f.key}面の天井ぎわ</option>`).join('')}</select></label>` : ''}${lightPlan(room, L)}${product('lights', L)}`) +
       `<label class="pers-check"><input type="checkbox" id="pers-furniture" ${view.furniture ? 'checked' : ''}>家具・設備を表示</label>` +
       (rooms().length > 1 ? '<button type="button" class="pers-wide" id="pers-apply">床・壁・天井・色を全部の部屋にも使う</button>' : '');
     box.scrollTop = top;
   }
 
-  // key = 'floor' | 'wall' | 'faces.A' | 'curtains.<窓>' | 'lights' …
+  // 照明の位置を決める見取り図(上が A面)。丸を指で動かす
+  const LIGHT_MARK = { down: 'ダウンライト', ceiling: 'シーリング', pendant: 'ペンダント' };
+  function lightPlan(room, L) {
+    const pos = NZ.persLightPos(P(), room, L);
+    if (!(pos.down.length + pos.ceiling.length + pos.pendant.length)) return '';
+    const b = NZ.elevFaces(P(), room).bounds, W = b.x1 - b.x0, D = b.y1 - b.y0;
+    const u = Math.max(W, D) / 100, m = u * 9;
+    const inside = (P().fixtures || []).filter((f) => !f.detected && f.x > b.x0 && f.x < b.x1 && f.y > b.y0 && f.y < b.y1);
+    const furn = inside.map((f) => `<rect class="f" x="${f.x - f.w / 2}" y="${f.y - f.d / 2}" width="${f.w}" height="${f.d}" transform="rotate(${+f.rot || 0} ${f.x} ${f.y})"/>`).join('');
+    const names = [['A', b.x0 + W / 2, b.y0 - u * 3], ['B', b.x1 + u * 4.5, b.y0 + D / 2], ['C', b.x0 + W / 2, b.y1 + u * 7], ['D', b.x0 - u * 4.5, b.y0 + D / 2]]
+      .map(([t, x, y]) => `<text x="${x}" y="${y}" font-size="${u * 6}">${t}</text>`).join('');
+    const r = { ceiling: u * 5, down: u * 2.6, pendant: u * 3.4 };
+    const dots = Object.keys(r).map((k) => pos[k].map((q, i) => `<g class="dot ${k}" data-t="${k}" data-i="${i}" transform="translate(${q[0]} ${q[1]})"><circle class="hit" r="${u * 6.5}"/><circle class="mk" r="${r[k]}" stroke-width="${u * 0.8}"/></g>`).join('')).join('');
+    return `<div class="pers-lp"><b>照明の位置(丸を指で動かします)</b>
+      <svg viewBox="${b.x0 - m} ${b.y0 - m} ${W + 2 * m} ${D + 2 * m}" data-b="${b.x0},${b.y0},${b.x1},${b.y1}"><rect class="room" x="${b.x0}" y="${b.y0}" width="${W}" height="${D}" stroke-width="${u}"/>${furn}${names}${dots}</svg>
+      <div class="note pers-lp-info">${Object.keys(r).filter((k) => pos[k].length).map((k) => `<i class="${k}"></i>${LIGHT_MARK[k]}`).join('')}</div>
+      ${L.pos ? '<button type="button" class="pers-wide" data-lauto="1">自動の配置に戻す</button>' : ''}</div>`;
+  }
+
+  function bindLightPlan(panel) {
+    let drag = null;
+    const toPlan = (svg, ev) => { const q = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [q.x, q.y]; };
+    panel.addEventListener('pointerdown', (ev) => {
+      const g = ev.target.closest('.pers-lp g.dot');
+      if (!g) return;
+      ev.preventDefault();
+      const svg = g.ownerSVGElement;
+      svg.setPointerCapture(ev.pointerId);
+      drag = { g, svg, id: ev.pointerId, b: svg.dataset.b.split(',').map(Number), q: null };
+    });
+    panel.addEventListener('pointermove', (ev) => {
+      if (!drag || ev.pointerId !== drag.id) return;
+      const [x0, y0, x1, y1] = drag.b, q = toPlan(drag.svg, ev);
+      // 壁の面から 100mm より内側、50mm きざみ
+      const snap = (v, lo, hi) => Math.max(lo + 100, Math.min(hi - 100, lo + Math.round((v - lo) / 50) * 50));
+      drag.q = [snap(q[0], x0, x1), snap(q[1], y0, y1)];
+      drag.g.setAttribute('transform', `translate(${drag.q[0]} ${drag.q[1]})`);
+      panel.querySelector('.pers-lp-info').textContent = `A面から ${Math.round(drag.q[1] - y0)} / D面から ${Math.round(drag.q[0] - x0)} mm`;
+    });
+    const up = (ev) => {
+      if (!drag || ev.pointerId !== drag.id) return;
+      const d = drag, room = current();
+      drag = null;
+      if (!d.q || !room) return;
+      const s = store(room), [x0, y0, x1, y1] = d.b, k = d.g.dataset.t;
+      const list = NZ.persLightPos(P(), room, specOf(room).lights)[k];
+      list[+d.g.dataset.i] = d.q;
+      s.lights = s.lights || {};
+      s.lights.pos = Object.assign({}, s.lights.pos, { [k]: list.map(([x, y]) => [(x - x0) / (x1 - x0), (y - y0) / (y1 - y0)]) });
+      app().commitData();
+      renderPanel();
+      rebuild();
+    };
+    panel.addEventListener('pointerup', up);
+    panel.addEventListener('pointercancel', up);
+  }
+
+  // key = 'floor' | 'wall' | 'faces.A' | 'curtains.<窓>' | 'built.<家具>' | 'lights' …
   function change(key, field, value) {
     const room = current();
     if (!room) return;
@@ -163,10 +236,13 @@
       s.curtains = s.curtains || {};
       if (field === 'type' && !value) delete s.curtains[sub];
       else s.curtains[sub] = Object.assign(s.curtains[sub] || { color: M.fabric[0][0] }, { [field]: value });
+    } else if (head === 'built') {
+      s.built = s.built || {};
+      s.built[sub] = Object.assign(s.built[sub] || {}, { [field]: value });
     } else if (head === 'lights') {
       s.lights = Object.assign(s.lights || {}, { [field]: value });
     } else {
-      const cur = Object.assign(s[head] || {}, head === 'base' || head === 'door' ? {} : { pattern: spec[head].pattern, color: spec[head].color });
+      const cur = Object.assign(s[head] || {}, head === 'base' || head === 'door' || head === 'sill' ? {} : { pattern: spec[head].pattern, color: spec[head].color });
       cur[field] = value;
       if (field === 'pattern') cur.color = M[head === 'floor' ? 'floor' : 'wall'][value].colors[0][0];
       s[head] = cur;
@@ -179,7 +255,7 @@
     for (const r of rooms()) {
       if (r.id === room.id) continue;
       const s = store(r);
-      for (const k of ['floor', 'wall', 'ceil', 'base', 'door']) s[k] = Object.assign({}, spec[k], src[k]);
+      for (const k of ['floor', 'wall', 'ceil', 'base', 'door', 'sill']) s[k] = Object.assign({}, spec[k], src[k]);
     }
     app().commitData();
     app().toast('ほかの部屋にも、床・壁・天井・巾木・建具の色を入れました(「戻す」で元に戻せます)', 4000);
@@ -234,6 +310,11 @@
     surf('天井', 'wall', s.ceil);
     rows.push(['巾木', colorName(M.trim, s.base.color), NZ.persProduct(s.base)]);
     rows.push(['建具', colorName(M.trim, s.door.color), NZ.persProduct(s.door)]);
+    rows.push(['敷居', colorName(M.trim, s.sill.color), NZ.persProduct(s.sill)]);
+    for (const x of NZ.persBuilt(P(), room)) {
+      const v = s.built[x.id];
+      if (v) rows.push([x.label || (NZ.FIXTURE_TYPES[x.type] || {}).label || x.type, v.color ? colorName(NZ.PERS_BUILT_COLORS, v.color) : '標準', NZ.persProduct(v)]);
+    }
     for (const w of NZ.persWindows(P(), room)) {
       const c = s.curtains[w.key];
       if (c) rows.push([`${w.face}面の窓`, `${NZ.PERS_CURTAINS[c.type]}(${colorName(M.fabric, c.color)})`, NZ.persProduct(c)]);
@@ -268,7 +349,7 @@
     const root = $('#pers'), panel = $('#pers-panel'), cv = $('#pers-cv');
     const mark = (sel, attr, v) => root.querySelectorAll(`${sel} button`).forEach((b) => b.classList.toggle('on', b.dataset[attr] === v));
 
-    $('#pers-room').addEventListener('change', (ev) => { app().st.persRoom = ev.target.value; app().st.sel = null; NZ.renderPers(); });
+    $('#pers-room').addEventListener('change', (ev) => { view.face = 'all'; app().st.persRoom = ev.target.value; app().st.sel = null; NZ.renderPers(); });
     root.addEventListener('click', (ev) => {
       const t = ev.target.closest('button');
       if (!t || !scene) return;
@@ -282,6 +363,23 @@
       else if (t.dataset.pa === 'print') print();
       else if (t.dataset.color) { const k = t.parentElement.dataset.k; change(k, 'color', t.dataset.color); renderPanel(); rebuild(); }
       else if (t.id === 'pers-apply') applyAll();
+      else if (t.dataset.face) {
+        view.face = t.dataset.face;
+        // 選んだ面が正面に見える向きにする
+        view.preset = view.face === 'all' ? 'corner' : view.face;
+        view.cam = presetCam(scene, view.preset, 1.5);
+        mark('#pers-views', 'pv', view.preset);
+        renderPanel();
+        redraw();
+      } else if (t.dataset.reset) {
+        const s = store(current());
+        if (s.faces) delete s.faces[t.dataset.reset];
+        app().commitData(); renderPanel(); rebuild();
+      } else if (t.dataset.lauto) {
+        const s = store(current());
+        if (s.lights) delete s.lights.pos;
+        app().commitData(); renderPanel(); rebuild();
+      }
     });
     panel.addEventListener('change', (ev) => {
       const t = ev.target;
@@ -289,12 +387,14 @@
       if (t.type === 'color') { change(t.parentElement.dataset.k, 'color', t.value); renderPanel(); rebuild(); return; }
       const key = t.dataset.k || t.parentElement.dataset.k, f = t.dataset.f;
       if (!key || !f) return;
-      const v = t.type === 'checkbox' ? (t.checked ? 1 : 0) : key === 'lights' && f !== 'tone' && f !== 'maker' && f !== 'code' ? +t.value : t.value.trim();
+      const v = t.type === 'checkbox' ? (t.checked ? 1 : 0) : key === 'lights' && f !== 'tone' && f !== 'side' && f !== 'maker' && f !== 'code' ? +t.value : t.value.trim();
       change(key, f, v);
       // 品番の入力では欄を作り直さない(次の欄へのタップが消えないように)
       if (f !== 'maker' && f !== 'code') { renderPanel(); rebuild(); }
     });
     panel.addEventListener('toggle', (ev) => { const d = ev.target; if (d.dataset.sec) view.open[d.open ? 'add' : 'delete'](d.dataset.sec); }, true);
+
+    bindLightPlan(panel);
 
     // ドラッグで向き、2本指・ホイールで前後
     const pts = new Map();
