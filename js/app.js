@@ -2666,20 +2666,14 @@
   });
 
   // ---------- 起動 ----------
-  // 図面が1件もない人が初めて開いたときだけ、架空の間取りを下図にしたサンプル図面を作る(一度きり)
+  // 図面が1件もない人が初めて開いたときだけ、架空のサンプル図面(壁・室名・家具入り)を作る(一度きり)
   async function sampleProject() {
     const KEY = 'naiso-zumen.sampleShown';
     try {
       if (localStorage.getItem(KEY)) return null;
       const list = await NZ.db.listProjects();
-      if (list.length) { localStorage.setItem(KEY, '1'); return null; }
-      const blob = await (await fetch('sample-plan.jpg')).blob();
-      const src = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(blob); });
-      const p = NZ.newProject(st.settings);
-      p.meta.name = 'サンプル図面（架空の間取り）';
-      p.underlay = { src, w: 1328, h: 1913, x: 0, y: 0, mmPerPx: 12000 / 1328, opacity: 0.5, visible: true, calibrated: true };
       localStorage.setItem(KEY, '1');
-      return p;
+      return list.length ? null : NZ.makeSample(st.settings);
     } catch (e) { return null; }
   }
 
@@ -2692,6 +2686,8 @@
     fingerOpt.addEventListener('change', () => { try { localStorage.setItem('naiso-zumen.finger2', fingerOpt.checked ? '1' : '0'); } catch (e) { /* 保存できない環境 */ } });
     if (!AI_ON) document.querySelectorAll('[data-ai]').forEach((el) => el.remove());
     if (NZ.EDITION && NZ.EDITION.persEnabled === false) document.querySelectorAll('[data-pers]').forEach((el) => el.remove());
+    const ver = $('#app-ver');
+    if (ver && NZ.EDITION && NZ.EDITION.version) ver.textContent = `版 ${NZ.EDITION.version}`;
     const ed = $('#edition');
     if (ed && NZ.EDITION && NZ.EDITION.label) { ed.textContent = NZ.EDITION.label; ed.hidden = false; }
     let p = null;
@@ -2702,7 +2698,7 @@
     const sample = p ? null : await sampleProject();
     openProject(p || sample || NZ.newProject(st.settings));
     setTool('select');
-    if (sample) toast('サンプル図面を開きました。「壁をなぞる」で試せます');
+    if (sample) toast('架空のサンプル図面を開きました。「展開図」「パース」も試せます');
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
     }

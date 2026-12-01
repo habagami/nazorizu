@@ -40,7 +40,7 @@
     '壁': 7, '柱': 8, '建具': 4, '設備': 6, '家具': 9, '床': 3, '水回り': 30, '寸法': 2,
     '文字': 7, '通り芯': 1, '写真': 5, '展開図': 7, '図面枠': 7, 'その他': 7,
   };
-  const OPENING_CLS = ['nz-leaf', 'nz-swing', 'nz-jamb', 'nz-panel', 'nz-win', 'nz-glass', 'nz-open', 'nz-arrow', 'nz-sill'];
+  const OPENING_CLS = ['nz-leaf', 'nz-swing', 'nz-jamb', 'nz-panel', 'nz-win', 'nz-glass', 'nz-open', 'nz-arrow', 'nz-sill', 'nz-rail'];
 
   function layerForPlan(el, p) {
     if (el.closest('.nz-frame')) return '図面枠';

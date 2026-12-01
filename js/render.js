@@ -136,6 +136,10 @@
     const ptk = Math.min(40, t * 0.3);
     // 敷居・沓摺(開口部の床の見切り材)
     const sill = () => `<path d="${quad(w, fr, g.s0, g.s1, off - t / 2, off + t / 2)}" class="nz-sill"/>`;
+    // 敷居の有無(指定がなければ建具ごとの標準。扉・引き戸は「あり」)
+    const hasSill = g.sill === undefined ? !!(NZ.SEG_TYPES[g.type] || {}).sillDef : g.sill;
+    const rail = (sa, sb, k) => line(P(w, fr, sa, k), P(w, fr, sb, k), 'nz-rail');
+    if (hasSill && ['door', 'door2', 'oyako', 'pocket', 'folding', 'folding2', 'sliding', 'sliding2', 'fusuma', 'shoji'].includes(g.type)) s += sill();
     switch (g.type) {
       case 'door':
         s += leaf(hs, a, len);
@@ -162,8 +166,9 @@
       }
       case 'sliding': {
         // 片引き: 戸は開口の前面、引込み側の壁に重なる
-        if (g.sill) s += sill();
         const kc = off + sg * (t / 2 + ptk * 0.6);
+        // レールは、閉じた位置から引き込んだ位置まで
+        if (hasSill) s += rail(atStart ? g.s0 - len : g.s0, atStart ? g.s1 : g.s1 + len, kc);
         s += panel(g.s0 - 20, g.s1 + 20, kc, ptk);
         const toward = atStart ? -1 : 1;
         const mid = (g.s0 + g.s1) / 2;
@@ -179,7 +184,7 @@
         const thin = g.type !== 'sliding2';
         const pk = thin ? Math.min(30, t * 0.22) : ptk;
         const kt = t * (thin ? 0.13 : 0.17);
-        if (g.sill || (g.sill === undefined && thin)) s += sill();
+        if (hasSill) for (const k of [-kt, kt]) s += rail(g.s0, g.s1, off + k);
         const pw = len / n, ov = Math.min(40, pw * 0.08);
         for (let i = 0; i < n; i++) {
           const sa = Math.max(g.s0 - 15, g.s0 + i * pw - ov / 2), sb = Math.min(g.s1 + 15, g.s0 + (i + 1) * pw + ov / 2);
@@ -461,7 +466,8 @@
       .nz-fx-loose{fill:#fff;fill-opacity:.85;stroke:#555;stroke-width:${lw(0.18)}}
       .nz-fx-loose-in{fill:none;stroke:#555;stroke-width:${lw(0.13)}}
       .nz-fx-hidden{stroke-dasharray:${lw(1.2)} ${lw(0.8)};fill:none}
-      .nz-sill{fill:#efe6d2;stroke:#111;stroke-width:${lw(0.15)}}
+      .nz-sill{fill:#e6cf9f;stroke:#111;stroke-width:${lw(0.18)}}
+      .nz-rail{stroke:#111;stroke-width:${lw(0.13)}}
       .nz-floor-text{text-anchor:middle;fill:#666;font-family:${FONT}}
       .nz-fx-text{text-anchor:middle;fill:#111;font-family:${FONT}}
       .nz-dim-line,.nz-dim-ext,.nz-dim-tick{stroke:#1a1a1a;stroke-width:${lw(0.15)}}
