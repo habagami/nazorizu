@@ -94,7 +94,7 @@
     el.innerHTML = `<div class="fit4-head"><b>図面の寸法で下図を合わせる</b>
         <span>4つの丸を、印字の寸法が測っている角(寸法線の端を伸ばした所)に合わせます。指2本かホイールで拡大すると正確に置けます。</span></div>
       <div class="fit4-stage"><canvas></canvas><div class="fit4-zoom"><button type="button" data-z="1.6">＋</button><button type="button" data-z="0.625">−</button></div></div>
-      <div class="fit4-foot"><label>横の寸法 (mm)<input name="fw" inputmode="decimal" placeholder="例 4500"></label><label>縦の寸法 (mm)<input name="fh" inputmode="decimal" placeholder="例 8130"></label>
+      <div class="fit4-foot"><p class="fit4-msg" role="alert"></p><label>横の寸法 (mm)<input name="fw" inputmode="decimal" placeholder="例 4500"></label><label>縦の寸法 (mm)<input name="fh" inputmode="decimal" placeholder="例 8130"></label>
         <button type="button" data-act="cancel">キャンセル</button><button type="button" class="primary" data-act="ok">この寸法に合わせる</button></div>`;
     root.appendChild(el);
     const stage = el.querySelector('.fit4-stage'), cv = stage.querySelector('canvas'), g = cv.getContext('2d');
@@ -195,11 +195,22 @@
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('resize', fit);
     el.querySelector('[data-act=cancel]').addEventListener('click', close);
-    el.querySelector('[data-act=ok]').addEventListener('click', () => {
-      const w = num(el.querySelector('[name=fw]').value), h = num(el.querySelector('[name=fh]').value);
-      if (!(w > 100) || !(h > 100)) { toast('横と縦の寸法(mm)を入れてください'); return; }
-      if (!convex(q)) { toast('4つの丸は、左上・右上・右下・左下の順に四角くなるように置いてください'); return; }
-      if (onDone(q, w, h) !== false) close();
+    const msg = el.querySelector('.fit4-msg'), okBtn = el.querySelector('[data-act=ok]');
+    const fields = [el.querySelector('[name=fw]'), el.querySelector('[name=fh]')];
+    const fail = (text) => { msg.textContent = text; okBtn.disabled = false; okBtn.textContent = 'この寸法に合わせる'; };
+    fields.forEach((i) => i.addEventListener('input', () => { i.classList.remove('ng'); msg.textContent = ''; }));
+    okBtn.addEventListener('click', () => {
+      const v = fields.map((i) => num(i.value));
+      fields.forEach((i, k) => i.classList.toggle('ng', !(v[k] > 100)));
+      if (!v.every((n) => n > 100)) { fail('横と縦の寸法を入れてください(灰色の数字は例で、入力されていません)'); fields.find((i) => i.classList.contains('ng')).focus(); return; }
+      if (!convex(q)) { fail('4つの丸は、左上・右上・右下・左下の順に四角くなるように置いてください'); return; }
+      msg.textContent = ''; okBtn.disabled = true; okBtn.textContent = '合わせています…';
+      setTimeout(() => { // ボタンの表示を先に変える
+        try {
+          if (onDone(q, v[0], v[1]) !== false) close();
+          else fail('合わせられませんでした。4つの丸の位置を確かめてください');
+        } catch (e) { fail('合わせられませんでした(' + (e && e.message || e) + ')'); }
+      }, 30);
     });
     fit();
   };

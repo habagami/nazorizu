@@ -314,7 +314,7 @@ label.chk input { width: 24px; height: 24px; accent-color: var(--shu); }
 .help h4 { margin: 18px 0 4px; color: var(--shu-dark); }
 .help p, .help li { font-size: 15px; line-height: 1.75; }
 .toast {
-  position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 50;
+  position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 300;
   background: var(--ink); color: #fff; padding: 13px 20px; border-radius: 16px; font-size: 15px; font-weight: 600; max-width: 90vw;
   box-shadow: 0 10px 28px rgba(31,42,55,.3);
 }
@@ -539,3 +539,6 @@ label.chk input { width: 24px; height: 24px; accent-color: var(--shu); }
 .fit4-foot input { font-size: 18px; padding: 8px; border: 1px solid #ccc; border-radius: 8px; width: 100%; box-sizing: border-box; }
 .fit4-foot button { padding: 11px 16px; border-radius: 10px; border: 1px solid #ccc; background: #fff; font-weight: 700; }
 .fit4-foot button.primary { background: #e2542f; border-color: #e2542f; color: #fff; }
+.fit4-msg { flex: 1 0 100%; margin: 0; text-align: right; color: #c0392b; font-weight: 700; font-size: 14px; }
+.fit4-msg:empty { display: none; }
+.fit4-foot input.ng { border: 2px solid #c0392b; background: #fdf0ec; }
