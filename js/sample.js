@@ -74,6 +74,7 @@
   // 前の版で保存されたサンプルを直す: 手で置いた寸法(sd=芯々、sr=内法)をやめて自動の内法にし、洗面室の部屋名と下図を入れる
   NZ.fixSample = function (p) {
     if (!p.meta || p.meta.name !== NAME || !(p.walls || []).some((w) => w.id === DATA.walls[0].id)) return;
+    if (p.meta.roomDims === undefined) p.meta.roomDims = true; // サンプルは部屋の内法(自動)で寸法を見せる
     const old = (d) => /^s[dr]\d+$/.test(d.id);
     if ((p.dims || []).some(old)) {
       p.dims = p.dims.filter((d) => !old(d));

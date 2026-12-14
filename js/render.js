@@ -147,6 +147,8 @@
     return s;
   }
   NZ.dimLine = dimLine;
+  // 図面の文字の大きさ(表示の「文字の大きさ」)。用紙で見る・印刷にも同じ倍率をかける
+  NZ.textScale = (p) => Math.min(2, Math.max(0.4, +(p && p.meta && p.meta.textScale) || 1));
   NZ.fmtLen = (v) => String(Math.round(v));
 
   // ---------- 建具記号 ----------
@@ -596,11 +598,11 @@
         const span = fr.L - i0 - i1;
         const real = segs.filter((g) => !g.hidden && !(g.auto && g.len < 0.5));
         if (real.length > 1) {
-          for (const g of real) dims += dimLine(P(w, fr, g.s0, 0), P(w, fr, g.s1, 0), sg * (face + 5 * S), NZ.fmtLen(g.len), S);
+          for (const g of real) if (g.type !== 'wall' || g.len >= 200) dims += dimLine(P(w, fr, g.s0, 0), P(w, fr, g.s1, 0), sg * (face + 5 * S), NZ.fmtLen(g.len), S);
           dims += dimLine(a, b, sg * (face + 10 * S), NZ.fmtLen(span), S);
         } else {
           // 自分で入れた実測値は、そのままの数字を出す(合わない分は「辻褄確認」で知らせる)
-          dims += dimLine(a, b, sg * (face + 5 * S), NZ.fmtLen(w.entered && w.innerMode && w.inner > 0 ? w.inner : span), S);
+          if (w.entered || span >= 200) dims += dimLine(a, b, sg * (face + 5 * S), NZ.fmtLen(w.entered && w.innerMode && w.inner > 0 ? w.inner : span), S);
         }
       }
     }
@@ -619,7 +621,7 @@
       if (o.detected && f.detected) det += `<g transform="translate(${r2(f.x)} ${r2(f.y)}) rotate(${r2(f.rot || 0)})"><rect x="${r2(-f.w / 2)}" y="${r2(-f.d / 2)}" width="${r2(f.w)}" height="${r2(f.d)}" class="nz-det"/></g>`;
     }
     // 部屋の内法(部屋名を置いた部屋に自動で出す。「表示」で消せる)
-    if (o.dims && !(p.meta && p.meta.roomDims === false) && NZ.roomDimLines) for (const d of NZ.roomDimLines(p, S)) dims += `<g class="nz-room-dim">${dimLine(d.a, d.b, 0, NZ.fmtLen(d.len), S)}</g>`;
+    if (o.dims && p.meta && p.meta.roomDims === true && NZ.roomDimLines) for (const d of NZ.roomDimLines(p, S)) dims += `<g class="nz-room-dim">${dimLine(d.a, d.b, 0, NZ.fmtLen(d.len), S)}</g>`;
     if (o.dims) for (const d of p.dims) {
       const L = Math.hypot(d.x2 - d.x1, d.y2 - d.y1);
       dims += `<g data-id="${d.id}">${dimLine({ x: d.x1, y: d.y1 }, { x: d.x2, y: d.y2 }, (d.offset || 0) * S, d.text || NZ.fmtLen(L), S)}</g>`;
@@ -632,7 +634,9 @@
     }
     let photos = '';
     if (o.photos !== false) for (const ph of p.photos || []) photos += photoSymbol(ph, S);
-    return `<g class="${o.prefix}-root">` + NZ.styleBlock(S, o.prefix) + floors + zones + grid + `<g>${outl}</g><g>${fill}</g><g>${hatch}</g>` + sym + fx + dims + labels + photos + det + '</g>';
+    const ts = NZ.textScale(p);
+    const sized = (svg) => (ts === 1 ? svg : svg.replace(/font-size="([\d.]+)"/g, (m, v) => `font-size="${r2(v * ts)}"`));
+    return `<g class="${o.prefix}-root">` + NZ.styleBlock(S, o.prefix) + sized(floors + zones) + grid + `<g>${outl}</g><g>${fill}</g><g>${hatch}</g>` + sym + sized(fx + dims + labels) + photos + det + '</g>';
   };
 
   // ---------- 用紙(図面枠・表題欄・スケールバー) ----------

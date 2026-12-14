@@ -215,7 +215,8 @@
       $('#g-model').innerHTML = `<rect x="2" y="2" width="${sh.W}" height="${sh.H}" fill="rgba(0,0,0,.18)"/>` + sh.svg.replace('<svg ', `<svg x="0" y="0" width="${sh.W}" height="${sh.H}" `).replace(/ width="\d+mm" height="\d+mm"/, '');
     }
     cv.classList.toggle('model-off', modelHidden());
-    $('#lay-roomdims').checked = P().meta.roomDims !== false;
+    $('#lay-roomdims').checked = P().meta.roomDims === true;
+    $('#ts-val').textContent = Math.round(NZ.textScale(P()) * 100) + '%';
     runCheck();
     renderOverlay();
     renderSelbar();
@@ -2987,6 +2988,13 @@
   ['#lay-grid', '#lay-dims', '#lay-zones', '#lay-photos'].forEach((s) => $(s).addEventListener('change', renderAll));
   $('#lay-under').addEventListener('change', renderUnderlay);
   // 部屋の内法は図面ごとの設定(印刷にも反映する)
+  for (const b of $$('#ts-row [data-ts]')) b.addEventListener('click', () => {
+    const steps = [0.5, 0.6, 0.7, 0.85, 1, 1.25, 1.5];
+    let i = steps.findIndex((v) => v >= NZ.textScale(P()) - 0.001);
+    if (i < 0) i = steps.length - 1;
+    P().meta.textScale = steps[Math.min(steps.length - 1, Math.max(0, i + +b.dataset.ts))];
+    commit();
+  });
   $('#lay-roomdims').addEventListener('change', () => { P().meta.roomDims = $('#lay-roomdims').checked; commit(); });
   $('#lay-model').addEventListener('change', () => {
     st.sel = null; st.multi = null; st.temp = null;

@@ -542,3 +542,10 @@ label.chk input { width: 24px; height: 24px; accent-color: var(--shu); }
 .fit4-msg { flex: 1 0 100%; margin: 0; text-align: right; color: #c0392b; font-weight: 700; font-size: 14px; }
 .fit4-msg:empty { display: none; }
 .fit4-foot input.ng { border: 2px solid #c0392b; background: #fdf0ec; }
+
+/* 文字の大きさ */
+.ts-row { display: flex; align-items: center; gap: 8px; padding: 4px 0 10px; border-bottom: 1px solid #eee; margin-bottom: 8px; font-weight: 700; font-size: 13px; }
+.ts-row span { flex: 1; }
+.ts-row button { width: 36px; height: 36px; border-radius: 8px; border: 1px solid #ccc; background: #fff; font-size: 18px; }
+.ts-row b { min-width: 3.6em; text-align: center; }
+.layers { max-height: calc(100% - 80px); overflow-y: auto; }
