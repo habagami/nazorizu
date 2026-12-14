@@ -1190,9 +1190,16 @@
     return `<div class="seg-row" data-i="${i}"><select data-k="type">${opts}</select><input data-k="len" inputmode="decimal" value="${g.len}" placeholder="mm"><div class="seg-opts">${o}</div><button class="del" data-del="${i}" aria-label="削除">×</button></div>`;
   }
 
+  // 壁のどちら側かを、画面で見たとおりの言葉にする(sign: 1=右手側の法線、-1=その反対)
+  function sideName(w, sign) {
+    const n = NZ.wallFrame(w).n, x = n.x * sign, y = n.y * sign;
+    return Math.abs(y) >= Math.abs(x) ? (y > 0 ? '下' : '上') : x > 0 ? '右' : '左';
+  }
+
   function wallDialog(w, o = {}) {
     const segs = JSON.parse(JSON.stringify(w.segments || []));
     const L0 = NZ.wallFrame(w).L;
+    const end0 = { x: w.x2, y: w.y2 }; // なぞった終点(入力中の下書き表示で w.x2 は動くので、控えておく)
     // 両端で接続する壁の厚み分(内法 → 壁芯の長さへの加算量)
     const others = P().walls.filter((x) => x !== w);
     const ex = NZ.wallEndExt(others, w);
@@ -1214,13 +1221,13 @@
         <label class="f">壁高 (mm)<input name="height" inputmode="decimal" value="${Math.round(w.height || NZ.DEFAULT_WALL_HEIGHT)}"></label>
       </div>
       <div class="row">
-        <label class="f">なぞった線の位置<select name="just">
-          <option value="center" ${w.just === 'center' ? 'selected' : ''}>壁の中心(芯)</option>
-          <option value="right" ${w.just === 'right' ? 'selected' : ''}>壁の左面(壁は右側へ)</option>
-          <option value="left" ${w.just === 'left' ? 'selected' : ''}>壁の右面(壁は左側へ)</option></select></label>
+        <label class="f">なぞった線に対する壁の位置<select name="just">
+          <option value="center" ${w.just === 'center' ? 'selected' : ''}>線が壁の真ん中</option>
+          <option value="right" ${w.just === 'right' ? 'selected' : ''}>線の${sideName(w, 1)}側に壁</option>
+          <option value="left" ${w.just === 'left' ? 'selected' : ''}>線の${sideName(w, -1)}側に壁</option></select></label>
         <label class="f">寸法線<select name="dim">
-          <option value="left" ${w.dim === 'left' ? 'selected' : ''}>左側に表示</option>
-          <option value="right" ${w.dim === 'right' ? 'selected' : ''}>右側に表示</option>
+          <option value="left" ${w.dim === 'left' ? 'selected' : ''}>壁の${sideName(w, -1)}側に表示</option>
+          <option value="right" ${w.dim === 'right' ? 'selected' : ''}>壁の${sideName(w, 1)}側に表示</option>
           <option value="none" ${w.dim === 'none' ? 'selected' : ''}>表示しない</option></select></label>
       </div>
       <div class="seg-head">分割(始点から順に。ドア・引き戸・折れ戸・ガラス窓などを入れる)</div>
@@ -1229,7 +1236,7 @@
       <div class="seg-add">${['wall', 'door', 'entrance', 'sliding', 'sliding2', 'fusuma', 'folding', 'window', 'windowSliding', 'windowFixed', 'windowSash', 'opening'].map((k) => `<button data-add="${k}">＋${NZ.SEG_TYPES[k].label}</button>`).join('')}</div>
       <div class="seg-rest"></div>
       <svg class="preview"></svg>
-      <div class="note">左右は「始点→終点」に向かって見た方向です。</div>`;
+      <div class="note">分割の扉の「左・右」は、始点から終点に向かって見た向きです。</div>`;
     const dlg = openDialog({
       title: o.isNew ? '壁の寸法入力' : '壁の編集',
       html, wide: true, anchor: o.anchor,
@@ -1415,7 +1422,9 @@
         const clFit = inner ? cl + (ex.c0 ? 0 : thick / 2) + (ex.c1 ? 0 : thick / 2) : cl;
         const fitMsg = fitUnderlayToWall(w, fr, clFit, o.measured);
         if (fitMsg) { setTimeout(() => toast(fitMsg), 0); w.traced = Math.round(clFit); }
-        Object.assign(w, props, { anchor: 'start', assumeCorner: true, x2: w.x1 + fr.u.x * cl, y2: w.y1 + fr.u.y * cl });
+        // 終点側だけが既存の壁に付いているときは、そこを動かさず、始点側を寸法に合わせる
+        if (ex.c1 && !ex.c0) Object.assign(w, props, { anchor: 'end', assumeCorner: true, x1: end0.x - fr.u.x * cl, y1: end0.y - fr.u.y * cl, x2: end0.x, y2: end0.y });
+        else Object.assign(w, props, { anchor: 'start', assumeCorner: true, x2: w.x1 + fr.u.x * cl, y2: w.y1 + fr.u.y * cl });
         P().walls.push(w);
         st.temp = null;
         st.sel = null;

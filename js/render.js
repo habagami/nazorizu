@@ -73,6 +73,13 @@
           if (Math.hypot(q.x - w.x2, q.y - w.y2) < 2) e1 = Math.max(e1, o.thick / 2);
         }
       }
+      // 内法で入れた壁の、まだ何もつながっていない端は、あとで壁をつなぐ分(壁厚の半分)を長さに持っているが、
+      // 描くのは入れた寸法の所まで(寸法のない余りを出さない)。壁がつながれば角まで伸びる
+      if (w.innerMode && w.assumeCorner && NZ.wallEndExt) {
+        const r = NZ.wallEndExt(p.walls, w);
+        if (!r.c0 && !e0) e0 = -r.e0;
+        if (!r.c1 && !e1) e1 = -r.e1;
+      }
       ext.set(w.id, [e0, e1]);
     }
     trimOvershoot(p.walls, ext);
@@ -592,7 +599,8 @@
           for (const g of real) dims += dimLine(P(w, fr, g.s0, 0), P(w, fr, g.s1, 0), sg * (face + 5 * S), NZ.fmtLen(g.len), S);
           dims += dimLine(a, b, sg * (face + 10 * S), NZ.fmtLen(span), S);
         } else {
-          dims += dimLine(a, b, sg * (face + 5 * S), NZ.fmtLen(span), S);
+          // 自分で入れた実測値は、そのままの数字を出す(合わない分は「辻褄確認」で知らせる)
+          dims += dimLine(a, b, sg * (face + 5 * S), NZ.fmtLen(w.entered && w.innerMode && w.inner > 0 ? w.inner : span), S);
         }
       }
     }

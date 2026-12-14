@@ -62,6 +62,17 @@
     }
   }
 
+  // 端が、自分が動いてもついて来ない壁に付いているか
+  function held(ws, i, which) {
+    const w = ws[i];
+    const pt = which === 1 ? { x: w.x1, y: w.y1 } : { x: w.x2, y: w.y2 };
+    return ws.some((o, j) => {
+      if (j === i || !endExt([o], w, which).connected) return false;
+      const follows = j > i && (Math.hypot(o.x1 - pt.x, o.y1 - pt.y) < 2 || Math.hypot(o.x2 - pt.x, o.y2 - pt.y) < 2);
+      return !follows;
+    });
+  }
+
   // 内法から壁の長さを決める。動かすのは固定していない側の端点。
   // 後から描いた壁の端点だけを追従させ、先に描いた壁は動かさない(一周して合わない分は「ずれ」として残る)
   NZ.solveWalls = function (p) {
@@ -74,7 +85,10 @@
         const fr = NZ.wallFrame(w);
         const target = w.inner + w.ext0 + w.ext1;
         if (Math.abs(target - fr.L) < 0.3) break;
-        const atEnd = w.anchor !== 'end';
+        // 動かす側の端が、ついて来ない壁(先に描いた壁など)に付いていて、反対側が空いているときは、空いている側を動かす。
+        // 付いている側を動かすと壁から離れるだけで、入れた寸法にならない
+        let atEnd = w.anchor !== 'end';
+        if (held(ws, i, atEnd ? 2 : 1) && !held(ws, i, atEnd ? 1 : 2)) atEnd = !atEnd;
         const old = atEnd ? { x: w.x2, y: w.y2 } : { x: w.x1, y: w.y1 };
         const np = atEnd ? { x: w.x1 + fr.u.x * target, y: w.y1 + fr.u.y * target } : { x: w.x2 - fr.u.x * target, y: w.y2 - fr.u.y * target };
         shiftLater(ws, i, old, np.x - old.x, np.y - old.y);
