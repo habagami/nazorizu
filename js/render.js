@@ -75,7 +75,39 @@
       }
       ext.set(w.id, [e0, e1]);
     }
+    trimOvershoot(p.walls, ext);
     return ext;
+  }
+  // 壁の端が、突き当たる壁の向こう側の面より先に出るとき(300mmまで)は、その面で止めて描く
+  // (端の位置や入力した寸法は変えない。ext がマイナスなら、その分だけ短く描く)
+  function trimOvershoot(walls, ext) {
+    for (const w of walls) {
+      const fr = frame(w), off = wallOffset(w);
+      const e = ext.get(w.id);
+      for (const k of [0, 1]) {
+        const v = k ? fr.u : { x: -fr.u.x, y: -fr.u.y }; // この端から外へ向かう向き
+        const end = k ? { x: w.x2, y: w.y2 } : { x: w.x1, y: w.y1 };
+        let cut = null;
+        for (const o of walls) {
+          if (o === w) continue;
+          const fo = frame(o);
+          const den = v.x * fo.n.x + v.y * fo.n.y;
+          if (Math.abs(den) < 0.5) continue; // 平行に近い壁は対象外
+          const rel = { x: end.x + fr.n.x * off - o.x1, y: end.y + fr.n.y * off - o.y1 };
+          const c0 = rel.x * fo.n.x + rel.y * fo.n.y, oo = wallOffset(o);
+          const far = (oo + (den > 0 ? o.thick / 2 : -o.thick / 2) - c0) / den; // 端から向こう側の面まで(マイナス=はみ出し)
+          const over = e[k] - far;
+          if (over <= 0.5 || far < -300 || far > e[k]) continue;
+          // はみ出した位置が、相手の壁の長さの範囲にある
+          const along = rel.x * fo.u.x + rel.y * fo.u.y + far * (v.x * fo.u.x + v.y * fo.u.y);
+          const oe = ext.get(o.id);
+          if (along < -Math.max(oe[0], 0) - w.thick / 2 || along > fo.L + Math.max(oe[1], 0) + w.thick / 2) continue;
+          if (fr.L + far < w.thick) continue; // 壁そのものが消えるような切り方はしない
+          if (cut === null || far > cut) cut = far;
+        }
+        if (cut !== null) e[k] = cut;
+      }
+    }
   }
 
   // ---------- 寸法線 ----------
@@ -506,6 +538,14 @@
     const ext = endExtensions(p);
     let floors = '';
     for (const fl of p.floors || []) {
+      if (fl.type === 'balcony') {
+        const t = Math.min(100, fl.w / 8, fl.h / 8); // 手すりの幅
+        const box = (d) => `<rect x="${r2(fl.x + d)}" y="${r2(fl.y + d)}" width="${r2(fl.w - 2 * d)}" height="${r2(fl.h - 2 * d)}" fill="none" stroke="#222" stroke-width="${r2(0.25 * S)}"/>`;
+        floors += `<g data-id="${fl.id}"><rect x="${r2(fl.x)}" y="${r2(fl.y)}" width="${r2(fl.w)}" height="${r2(fl.h)}" fill="#f4f4f1"/>${box(0)}${box(t)}`
+          + `<text x="${r2(fl.x + fl.w / 2)}" y="${r2(fl.y + fl.h / 2)}" text-anchor="middle" font-size="${r2(2.6 * S)}" fill="#222">バルコニー</text>`
+          + `<text x="${r2(fl.x + fl.w / 2)}" y="${r2(fl.y + fl.h / 2 + 3 * S)}" text-anchor="middle" font-size="${r2(2.2 * S)}" fill="#222">${Math.round(fl.w)}×${Math.round(fl.h)}</text></g>`;
+        continue;
+      }
       const pid = `${o.prefix}-fl-${fl.id}`;
       floors += `<g data-id="${fl.id}"><defs>${floorPattern(fl, pid, S)}</defs><rect x="${r2(fl.x)}" y="${r2(fl.y)}" width="${r2(fl.w)}" height="${r2(fl.h)}" fill="url(#${pid})"/>`;
       if (fl.showName) floors += `<text x="${r2(fl.x + fl.w / 2)}" y="${r2(fl.y + fl.h - 2 * S)}" class="nz-floor-text" font-size="${r2(2.3 * S)}">${esc((NZ.FLOOR_TYPES[fl.type] || {}).label || '')}</text>`;
@@ -527,7 +567,9 @@
       const segs = resolveSegments(w);
       segs.forEach((g, i) => {
         if (g.type === 'wall') {
-          const s0 = g.s0 - (i === 0 ? e0 : 0), s1 = g.s1 + (i === segs.length - 1 ? e1 : 0);
+          // e0・e1 がマイナス(はみ出しを切る)のときは、どの分割もその範囲の外には描かない
+          const s0 = i === 0 ? -e0 : Math.max(g.s0, -e0), s1 = i === segs.length - 1 ? fr.L + e1 : Math.min(g.s1, fr.L + e1);
+          if (s1 - s0 < 0.5) return;
           const d = quad(w, fr, s0, s1, off - t / 2, off + t / 2);
           if (kind.dashed) { outl += `<path d="${d}" class="nz-wall-rm" data-id="${w.id}"/>`; return; }
           outl += `<path d="${d}" class="nz-wall-o" fill="#111" data-id="${w.id}"/>`;

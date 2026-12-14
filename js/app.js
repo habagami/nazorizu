@@ -50,10 +50,7 @@
     st.hist.push(snap());
     if (st.hist.length > 80) st.hist.shift();
     st.hi = st.hist.length - 1;
-    const before = new Set(st.issues.map((i) => i.key));
-    renderAll();
-    const added = st.issues.filter((i) => i.level !== 'info' && !before.has(i.key));
-    if (added.length) toast(`⚠ 辻褄の合わない寸法があります: ${added[0].msg}${added.length > 1 ? ` ほか${added.length - 1}件` : ''}`, 5000);
+    renderAll(); // 入力の途中では知らせない(入れた実寸はいったんそのまま受け付け、辻褄は「辻褄確認」でまとめて見る)
     scheduleSave();
   }
   // 図面の形が変わらない変更(見積の入力など): 履歴に積んで保存するだけで、画面は描き直さない
@@ -102,6 +99,56 @@
   function removeEl(id) {
     for (const c of COLLS) P()[c] = P()[c].filter((e) => e.id !== id);
   }
+
+  // ---------- つなぎ目を、直角を保ったまま動かす ----------
+  // ends の端([壁, 1か2])を (dx, dy) 動かす。横の壁は上下のずれを、縦の壁は左右のずれを反対の端にも伝えて、
+  // まっすぐなまま伸び縮み・平行移動させる。ほかの壁の途中に突き当たっている端(T字)もついていく。
+  // 壁は、ドラッグを始めたときの位置(orig)から毎回計算し直す。動かした壁の id の集まりを返す
+  function orthoShift(orig, ends, dx, dy) {
+    const list = P().walls;
+    restoreWalls(orig);
+    const pos = (w, k) => { const o = orig.get(w.id); return k === 1 ? { x: o.x1, y: o.y1 } : { x: o.x2, y: o.y2 }; };
+    const axisOf = (w) => { const o = orig.get(w.id), ax = Math.abs(o.x2 - o.x1), ay = Math.abs(o.y2 - o.y1); return ay <= ax * 0.02 ? 'h' : ax <= ay * 0.02 ? 'v' : null; };
+    const moved = new Set();
+    for (const [axis, delta, keep] of [['x', dx, 'v'], ['y', dy, 'h']]) {
+      if (!delta) continue;
+      const set = new Set();
+      const queue = [];
+      const add = (w, k) => { const key = w.id + ':' + k; if (!set.has(key)) { set.add(key); queue.push([w, k]); } };
+      ends.forEach(([w, k]) => add(w, k));
+      while (queue.length) {
+        const [w, k] = queue.pop(), q = pos(w, k);
+        // 同じ点につながっている端
+        if (!w['free' + k]) for (const o of list) for (const j of [1, 2]) {
+          if (o === w || o['free' + j]) continue;
+          const r = pos(o, j);
+          if (Math.hypot(r.x - q.x, r.y - q.y) < 2) add(o, j);
+        }
+        // この向きのずれで傾く壁は、反対の端も一緒に動かす
+        if (axisOf(w) !== keep) continue;
+        add(w, k === 1 ? 2 : 1);
+        // この壁の途中に突き当たっている端(T字)
+        const a = pos(w, 1), b = pos(w, 2), L = Math.hypot(b.x - a.x, b.y - a.y) || 1, u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+        for (const o of list) for (const j of [1, 2]) {
+          if (o === w || o['free' + j] || axisOf(o) === axisOf(w)) continue;
+          const r = pos(o, j), along = (r.x - a.x) * u.x + (r.y - a.y) * u.y, across = Math.abs((r.x - a.x) * -u.y + (r.y - a.y) * u.x);
+          if (along > 1 && along < L - 1 && across <= w.thick / 2 + 5) add(o, j);
+        }
+      }
+      for (const key of set) {
+        const [id, k] = [key.slice(0, key.lastIndexOf(':')), key.slice(key.lastIndexOf(':') + 1)];
+        const w = list.find((x) => x.id === id);
+        w[axis + k] = orig.get(id)[axis + k] + delta;
+        moved.add(id);
+      }
+    }
+    return moved;
+  }
+  const restoreWalls = (orig) => { for (const w of P().walls) Object.assign(w, orig.get(w.id)); };
+  const wallCoords = () => new Map(P().walls.map((w) => [w.id, { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }]));
+  const changedWalls = (orig) => new Set(P().walls.filter((w) => { const o = orig.get(w.id); return o && Math.max(Math.abs(o.x1 - w.x1), Math.abs(o.y1 - w.y1), Math.abs(o.x2 - w.x2), Math.abs(o.y2 - w.y2)) > 0.5; }).map((w) => w.id));
+  // この端に、ほかの壁がつながっているか
+  const jointAt = (w, k) => !w['free' + k] && P().walls.some((o) => o !== w && ((!o.free1 && Math.hypot(o.x1 - w['x' + k], o.y1 - w['y' + k]) < 2) || (!o.free2 && Math.hypot(o.x2 - w['x' + k], o.y2 - w['y' + k]) < 2)));
 
   // ---------- 座標変換 ----------
   const cv = $('#cv');
@@ -286,11 +333,12 @@
 
   // ---------- スナップ ----------
   function snapPoint(p, exclude, forWall) {
+    const skip = exclude instanceof Set ? exclude : new Set([exclude]);
     if (!$('#opt-snap').checked) return null;
     const tol = 12 / view().zoom;
     let best = null, bd = tol;
     const cand = (x, y) => { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = { x, y }; } };
-    for (const w of P().walls) { if (w.id === exclude) continue; cand(w.x1, w.y1); cand(w.x2, w.y2); }
+    for (const w of P().walls) { if (skip.has(w.id)) continue; cand(w.x1, w.y1); cand(w.x2, w.y2); }
     // 壁の端点は柱の角に吸着させない(壁の芯が柱の角に来て、壁の半分の厚みだけずれるため)。柱の面には snapEndToColumn で合わせる
     if (!forWall) for (const c of P().columns) {
       cand(c.x, c.y);
@@ -489,15 +537,44 @@
   // 指を離したことが別の形で伝わった場合も、記録を消す
   cv.addEventListener('lostpointercapture', (e) => { if (pointers.has(e.pointerId)) endPointer({ pointerId: e.pointerId, type: 'pointercancel', clientX: e.clientX, clientY: e.clientY }); });
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
-  cv.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    const v = view(), before = screenToWorld(e.clientX, e.clientY);
-    v.zoom *= Math.exp(-e.deltaY * 0.0015);
-    const after = screenToWorld(e.clientX, e.clientY);
+  // 画面の位置(clientX, clientY)を中心に拡大・縮小する
+  function zoomAt(factor, clientX, clientY) {
+    const v = view(), before = screenToWorld(clientX, clientY);
+    v.zoom = Math.max(0.005, Math.min(st.mode === 'sheet' ? 40 : 2, v.zoom * factor));
+    const after = screenToWorld(clientX, clientY);
     v.cx += before.x - after.x; v.cy += before.y - after.y;
     updateView(); renderOverlay();
+  }
+  // 2本指のなぞり(マウスのホイール)は画面の移動。2本指でつまむ/Ctrl(⌘)+ホイールは拡大・縮小
+  cv.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+    let dx = e.deltaX * unit, dy = e.deltaY * unit;
+    if (e.ctrlKey || e.metaKey) { zoomAt(Math.exp(-Math.max(-30, Math.min(30, dy)) * 0.01), e.clientX, e.clientY); return; }
+    if (e.shiftKey && !dx) { dx = dy; dy = 0; }
+    const v = view();
+    v.cx += dx / v.zoom; v.cy += dy / v.zoom;
+    updateView(); renderOverlay();
   }, { passive: false });
-  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  // 道具の列や一覧の上でつまんでも、ページ全体が拡大しないようにする
+  // (拡大されると、左の道具や一覧の「×」が画面の外へ出て、戻せなくなるため)
+  document.addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false, capture: true });
+  // Safari のトラックパッドのピンチ(指で触れているときは、上の pointer の処理が受け持つ)
+  let pinchScale = 1;
+  document.addEventListener('gesturestart', (e) => { e.preventDefault(); pinchScale = 1; });
+  document.addEventListener('gesturechange', (e) => {
+    e.preventDefault();
+    if (!pointers.size && e.target.closest && e.target.closest('#cv')) zoomAt(e.scale / pinchScale, e.clientX, e.clientY);
+    pinchScale = e.scale;
+  });
+  // 何かの拍子に画面の枠がずれても、すぐ戻す
+  document.addEventListener('scroll', (e) => {
+    const el = e.target === document ? document.scrollingElement : e.target;
+    if (el && (el === document.scrollingElement || el === document.body || el.id === 'app' || el.id === 'stage')) { el.scrollLeft = 0; el.scrollTop = 0; }
+  }, true);
+  const zoomCenter = (f) => { const r = cv.getBoundingClientRect(); zoomAt(f, r.left + r.width / 2, r.top + r.height / 2); };
+  $('#zoom-in').onclick = () => zoomCenter(1.3);
+  $('#zoom-out').onclick = () => zoomCenter(1 / 1.3);
   // iPhoneのSafariで、図面の上の指の動きがページのスクロールや拡大に使われないようにする
   // 展開図・見積・パース・寸法チェックの一覧は、指でスクロールできるようにする
   $('#stage').addEventListener('touchmove', (e) => { if (!e.target.closest('.elev, .issues')) e.preventDefault(); }, { passive: false });
@@ -524,7 +601,7 @@
 
   // ---------- ツール ----------
   const HINTS = {
-    select: 'タップで選ぶ ・ ドラッグで動かす ・ 2回タップで直す ・ 消すときは左の「消す」',
+    select: 'タップで選ぶ ・ ドラッグで動かす(何もない所は画面が動く) ・ 2回タップで直す',
     erase: '消したい物をタップ ・ なぞると、なぞった物をまとめて消す(間違えたら右上の「戻す」)',
     wall: '測った壁をなぞる → 長さを入れる',
     column: '柱の位置をタップ',
@@ -535,6 +612,7 @@
     text: '部屋名を入れる所をタップ',
     photo: '写真を撮った所をタップ',
     zone: 'キッチン・トイレ・浴室の範囲を囲む',
+    balcony: 'バルコニーの範囲を、建物の壁の角から外へ囲む',
     calib: '長さの分かる所をなぞる → 実寸を入れる',
     opening: '壁の上で、窓・扉の両端を1点ずつタップ(なぞってもよい)',
   };
@@ -564,8 +642,8 @@
         const f = findEl(st.sel);
         if (f && f.coll === 'walls') {
           const w = f.el;
-          if (Math.hypot(p.x - w.x1, p.y - w.y1) < 22 / z) { action.drag = { kind: 'end', which: 1, w }; return; }
-          if (Math.hypot(p.x - w.x2, p.y - w.y2) < 22 / z) { action.drag = { kind: 'end', which: 2, w }; return; }
+          if (Math.hypot(p.x - w.x1, p.y - w.y1) < 22 / z) { action.drag = { kind: 'end', which: 1, w, walls: wallCoords() }; return; }
+          if (Math.hypot(p.x - w.x2, p.y - w.y2) < 22 / z) { action.drag = { kind: 'end', which: 2, w, walls: wallCoords() }; return; }
         }
       }
       if (st.sel) {
@@ -579,12 +657,12 @@
       const id = hitTest(p);
       if (id) {
         const f = findEl(id);
-        action.drag = { kind: 'move', f, orig: JSON.parse(JSON.stringify(f.el)), attached: f.coll === 'walls' ? attachedEnds(f.el) : [] };
-      }
+        action.drag = { kind: 'move', f, orig: JSON.parse(JSON.stringify(f.el)), attached: f.coll === 'walls' ? attachedEnds(f.el) : [], walls: f.coll === 'walls' ? wallCoords() : null };
+      } else action.drag = { kind: 'pan', cx: view().cx, cy: view().cy };
       action.hit = id;
     } else if (t === 'wall' || t === 'dim' || t === 'calib') {
       st.temp = { pts: [p] };
-    } else if (t === 'zone' || t === 'floor') {
+    } else if (t === 'zone' || t === 'floor' || t === 'balcony') {
       st.temp = { rect: { a: snapPoint(p) || p, b: p } };
     }
     renderOverlay();
@@ -693,8 +771,16 @@
     }
     return s;
   }
-  function toolMove(p) {
+  function toolMove(p, ev) {
     const t = st.tool;
+    if (t === 'select' && action.drag && action.drag.kind === 'pan') {
+      if (!action.moved) return;
+      const v = view();
+      v.cx = action.drag.cx - (ev.clientX - action.startScr.x) / v.zoom;
+      v.cy = action.drag.cy - (ev.clientY - action.startScr.y) / v.zoom;
+      updateView(); renderOverlay();
+      return;
+    }
     if (t === 'erase' && st.temp && st.temp.erase) { st.temp.pts.push(p); eraseCollect(p); renderOverlay(); return; }
     if ((insertWall || t === 'opening') && st.temp && st.temp.pts) {
       st.temp.pts.push(p);
@@ -716,6 +802,20 @@
         if (d.h.includes('s')) y1 = Math.max(q.y, y0 + MIN);
         Object.assign(d.f.el, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
         st.temp = { snap: sp, label: { x: (x0 + x1) / 2, y: y0 - 20 / view().zoom, text: `${Math.round(x1 - x0)} × ${Math.round(y1 - y0)}` } };
+      } else if (d.kind === 'end' && $('#opt-ortho').checked && (restoreWalls(d.walls), jointAt(d.w, d.which))) {
+        // つなぎ目: つながっている壁は直角のまま伸び縮み・平行移動する
+        const from = d.walls.get(d.w.id), fx = from['x' + d.which], fy = from['y' + d.which];
+        let moved = orthoShift(d.walls, [[d.w, d.which]], p.x - fx, p.y - fy);
+        const sp = snapPoint(p, moved, true);
+        let np = sp;
+        if (!np) {
+          // ほとんど動かしていない向きは、元の位置のままにする
+          const tol = 10 / view().zoom;
+          np = { x: Math.abs(p.x - fx) < tol ? fx : Math.round(p.x), y: Math.abs(p.y - fy) < tol ? fy : Math.round(p.y) };
+        }
+        moved = orthoShift(d.walls, [[d.w, d.which]], np.x - fx, np.y - fy);
+        const L = Math.hypot(d.w.x2 - d.w.x1, d.w.y2 - d.w.y1);
+        st.temp = { snap: sp, label: { x: d.w['x' + d.which], y: d.w['y' + d.which] - 30 / view().zoom, text: `${Math.round(L)}` } };
       } else if (d.kind === 'end') {
         let sp = snapPoint(p, d.w.id, true);
         let np = sp || p;
@@ -742,6 +842,24 @@
         const dx = p.x - action.start.x, dy = p.y - action.start.y;
         const e = d.f.el, o = d.orig;
         let ddx = dx, ddy = dy, snapped = null;
+        const u0 = d.f.coll === 'walls' ? NZ.wallFrame(o).u : null;
+        const axis = u0 && (Math.abs(u0.y) <= 0.02 ? 'h' : Math.abs(u0.x) <= 0.02 ? 'v' : null);
+        if (axis && $('#opt-ortho').checked && (restoreWalls(d.walls), jointAt(e, 1) || jointAt(e, 2))) {
+          // つながっている壁は、横の壁なら上下・縦の壁なら左右にだけ動き、隣の壁が直角のまま伸び縮みする
+          const tol = 16 / view().zoom;
+          let mx = axis === 'v' ? dx : 0, my = axis === 'h' ? dy : 0;
+          const moved = orthoShift(d.walls, [[e, 1], [e, 2]], mx, my);
+          const sp = [1, 2].map((k) => { const q = { x: e['x' + k], y: e['y' + k] }, s = snapPoint(q, moved, true); return s && { s, q }; }).find(Boolean);
+          if (sp && Math.hypot(sp.s.x - sp.q.x, sp.s.y - sp.q.y) < tol) {
+            if (axis === 'v') mx += sp.s.x - sp.q.x; else my += sp.s.y - sp.q.y;
+            orthoShift(d.walls, [[e, 1], [e, 2]], mx, my);
+            snapped = sp.s;
+          }
+          st.temp = snapped ? { snap: snapped } : null;
+          $('#g-model').innerHTML = NZ.svgDefs(st.S, 'ed') + NZ.renderModel(P(), st.S, { prefix: 'ed', zones: $('#lay-zones').checked, grid: $('#lay-grid').checked, dims: $('#lay-dims').checked, photos: $('#lay-photos').checked });
+          renderOverlay();
+          return;
+        }
         if ('x1' in o) {
           // 壁: どちらかの端点が他の壁の端点・柱の面に近ければ、そこへ合わせる(つながっている壁は除く)
           if (d.f.coll === 'walls' && !d.attached.length) {
@@ -767,8 +885,8 @@
       const a = st.temp.pts[0];
       st.temp.label = { x: p.x, y: p.y - 30 / view().zoom, text: `≈${Math.round(Math.hypot(p.x - a.x, p.y - a.y))}` };
       renderOverlay();
-    } else if (t === 'zone' || t === 'floor') {
-      st.temp.rect.b = t === 'floor' ? snapPoint(p) || p : p;
+    } else if (t === 'zone' || t === 'floor' || t === 'balcony') {
+      st.temp.rect.b = t !== 'zone' ? snapPoint(p) || p : p;
       const r = st.temp.rect;
       st.temp.label = { x: (r.a.x + r.b.x) / 2, y: Math.min(r.a.y, r.b.y) - 20 / view().zoom, text: `${Math.round(Math.abs(r.b.x - r.a.x))} × ${Math.round(Math.abs(r.b.y - r.a.y))}` };
       renderOverlay();
@@ -808,11 +926,12 @@
       return;
     }
     if (t === 'select') {
-      if (a.drag && a.moved) {
+      if (a.drag && a.drag.kind === 'pan' && a.moved) return;
+      if (a.drag && a.drag.kind !== 'pan' && a.moved) {
         if (a.drag.kind === 'end' && st.temp && st.temp.snap) delete a.drag.w['free' + a.drag.which];
         st.temp = null; // 吸着の印を消す
         // 手で壁を動かした場合は、動かした形を正として内法を取り直す
-        if (a.drag.kind === 'end' || (a.drag.f && a.drag.f.coll === 'walls')) NZ.syncInner(P());
+        if (a.drag.walls) NZ.syncInner(P(), changedWalls(a.drag.walls));
         commit();
         return;
       }
@@ -839,11 +958,12 @@
       handleCalib(a.pts, e);
       return;
     }
-    if (t === 'zone' || t === 'floor') {
+    if (t === 'zone' || t === 'floor' || t === 'balcony') {
       const r = st.temp.rect;
       if (Math.abs(r.b.x - r.a.x) < 50 || Math.abs(r.b.y - r.a.y) < 50) { st.temp = null; renderOverlay(); return; }
       const rect = { x: Math.min(r.a.x, r.b.x), y: Math.min(r.a.y, r.b.y), w: Math.abs(r.b.x - r.a.x), h: Math.abs(r.b.y - r.a.y) };
       if (t === 'zone') zoneDialog(null, rect, e);
+      else if (t === 'balcony') balconyDialog(null, rect, e);
       else floorDialog(null, rect, e);
       return;
     }
@@ -1076,12 +1196,15 @@
     const others = P().walls.filter((x) => x !== w);
     const ex = NZ.wallEndExt(others, w);
     // 新しい壁・検出した壁・以前の壁は設定の入力方法(既定は内法)、内法/芯々を選んだ壁はその方法
-    let inner = o.isNew || w.innerMode === undefined ? st.settings.innerMode !== false : !!w.innerMode;
+    let inner = o.isNew || w.innerMode === undefined ? (st.last.inner ?? st.settings.innerMode !== false) : !!w.innerMode;
     const initVal = inner ? (o.isNew ? roundTo(L0 - ex.e0 - ex.e1) : Math.round(w.inner || L0 - ex.e0 - ex.e1)) : o.isNew ? roundTo(L0) : Math.round(L0);
     const kinds = Object.entries(NZ.WALL_KINDS).map(([k, v]) => `<option value="${k}" ${k === w.kind ? 'selected' : ''}>${v.label}</option>`).join('');
     const html = `
       <div class="row"><label class="f"><span class="len-label">${inner ? '内法・実測値 (mm)' : '壁芯の長さ (mm)'}</span><input name="len" class="big" inputmode="decimal" value="${initVal}"></label></div>
-      <label class="chk"><input type="checkbox" name="innerMode" ${inner ? 'checked' : ''}>内法(壁の面から面)で入力する</label>
+      <div class="dimkind" role="radiogroup" aria-label="入れる数字の種類">
+        <label><input type="radio" name="dimkind" value="inner" ${inner ? 'checked' : ''}><span><b>内法</b><small>現場で壁の面から面を測った数字</small></span></label>
+        <label><input type="radio" name="dimkind" value="center" ${inner ? '' : 'checked'}><span><b>芯々</b><small>図面に印字してある寸法(壁の中心から中心)</small></span></label>
+      </div>
       <div class="note inner-info"></div>
       <div class="note">${o.measured ? `なぞった長さ ≈ ${o.measured} mm(下図換算)。` : ''}${!o.isNew ? (o.fixStart === false ? '終点側を固定して長さを変更します。' : '始点側を固定して長さを変更します。') : ''} 「1820+910」のような計算式も入力できます。</div>
       <div class="row">
@@ -1163,6 +1286,8 @@
     };
     // 分割の合計が全長ぴったり(または超過)のとき、直した所以外の「壁」で差を吸収する。
     // 入力の途中では変えず、欄を離れたときと OK のときに調整する
+    let typed = false; // 長さの欄に、自分で数字を入れたか(なぞった長さのままの壁は、寸法チェックの対象にしない)
+    body.addEventListener('input', (ev) => { if (ev.target.name === 'len') typed = true; });
     let pending = null; // {key: 直した行の番号 or 'len', filled: 直す前に合計が全長ぴったりだったか}
     let prevLen = initVal;
     const segSum = () => segs.reduce((a, g) => a + (num(g.len) || 0), 0);
@@ -1192,10 +1317,12 @@
       update();
     }
     body.addEventListener('change', (ev) => { if (ev.target.name === 'len' || ev.target.dataset.k === 'len') balance(); });
-    body.querySelector('[name="innerMode"]').addEventListener('change', (ev) => {
+    body.querySelector('.dimkind').addEventListener('change', (ev) => {
       const v = num(fv('len'));
-      inner = ev.target.checked;
-      if (isFinite(v)) body.querySelector('[name="len"]').value = Math.round(inner ? v - ex.e0 - ex.e1 : v + ex.e0 + ex.e1);
+      inner = ev.target.value === 'inner';
+      st.last.inner = inner;
+      // 自分で打った数字は書き換えない(内法か芯々かだけを切り替える)。打つ前の目安の数字は換算する
+      if (!typed && isFinite(v)) body.querySelector('[name="len"]').value = Math.round(inner ? v - ex.e0 - ex.e1 : v + ex.e0 + ex.e1);
       body.querySelector('.len-label').textContent = inner ? '内法・実測値 (mm)' : '壁芯の長さ (mm)';
       prevLen = num(fv('len')) || prevLen;
       pending = null;
@@ -1279,6 +1406,8 @@
       const props = { thick, height, kind: fv('kind'), just: fv('just'), dim: fv('dim'), segments: segsOut, innerMode: inner };
       if (fullOpen) setTimeout(() => toast('壁いっぱいの建具にしました(壁の部分はありません)'), 0);
       if (inner) props.inner = len; else delete w.inner;
+      if (typed) props.entered = true;
+      else if (o.isNew) props.entered = false;
       const cl = centerLen(len);
       if (o.isNew) {
         // つながっていない端は、角で同じ厚みの壁とつながる見込み(壁厚の半分)を足した長さで比べる
@@ -1354,7 +1483,8 @@
   // 直すときは壁の始点を中心に伸び縮みさせるので、なぞった壁の下に下図の線が来る。
   function fitUnderlayToWall(w, fr, cl, measured) {
     const u = P().underlay;
-    if (!u || !u.src || !u.visible || !(measured > 300) || !(cl > 0)) return null;
+    // 自分で縮尺を合わせた下図は動かさない。短い壁はなぞりの誤差が大きいので、基準にしない
+    if (!u || !u.src || !u.visible || u.manual || !(measured >= 1500) || !(cl > 0)) return null;
     const ax = Math.abs(fr.u.x) > 0.94 ? 'x' : Math.abs(fr.u.y) > 0.94 ? 'y' : null;
     if (!ax) return null;
     u.fitAxes = u.fitAxes || {};
@@ -1373,18 +1503,25 @@
   }
 
   // ---------- 縮尺合わせ ----------
+  // 下図は縦と横で縮み方が違うことがあるので、横の寸法・縦の寸法で別々に合わせられる
   function handleCalib(pts, e) {
     const u = P().underlay;
     if (!u) { st.temp = null; renderOverlay(); toast('先に下図画像を読み込んでください'); return; }
     const fit = fitStroke(pts);
     st.temp = { line: { a: fit.A, b: fit.B } };
     renderOverlay();
+    const axis = Math.abs(fit.dir.x) > 0.97 ? 'x' : Math.abs(fit.dir.y) > 0.97 ? 'y' : null;
+    const other = axis === 'x' ? 'y' : 'x';
+    // もう一方の向きを先に合わせてあれば、今度はこの向きだけ
+    const only = !!(axis && u.manual && u.manual[other]);
+    const axisName = axis === 'x' ? '横' : '縦';
     const dlg = openDialog({
       title: '下図の縮尺合わせ', anchor: e,
-      html: `<div class="note">なぞった部分の実際の長さを入力してください(図面に記載の寸法や実測値)。</div>
+      html: `<div class="note">なぞった部分の実際の長さを入力してください(図面に印字してある寸法や実測値)。寸法線の端から端まで、まっすぐなぞるほど正確に合います。</div>
         <div class="row"><label class="f">実寸 (mm)<input name="val" class="big" inputmode="decimal" value=""></label></div>
+        ${axis ? `<label class="chk"><input type="checkbox" name="only" ${only ? 'checked' : ''}>${axisName}の縮尺だけを合わせる(${axisName === '横' ? '縦' : '横'}は変えない)</label>` : ''}
         <label class="chk"><input type="checkbox" name="scaleAll" checked>下図に合わせて置いた要素も一緒に拡大縮小する</label>
-        <div class="note">寸法を入力して描いた壁(実測値)は、長さ・位置とも動かしません。自動検出した壁・柱、設備・文字・写真などの位置が対象です。</div>`,
+        <div class="note">寸法を入力して描いた壁(実測値)は、長さ・位置とも動かしません。自動検出した壁・柱、設備・文字・写真などの位置が対象です。${only ? '' : '<br>このあと、直角の向きの寸法ももう1本合わせると、ズレが小さくなります。'}</div>`,
       buttons: [
         { label: 'キャンセル', onClick: () => { st.temp = null; renderOverlay(); } },
         {
@@ -1392,28 +1529,32 @@
             const v = num(d.querySelector('[name=val]').value);
             if (!(v > 0)) { toast('数値を入力してください'); return false; }
             const k = v / fit.len;
-            calibrate(k, d.querySelector('[name=scaleAll]').checked);
+            const one = !!d.querySelector('[name=only]')?.checked;
             st.temp = null;
-            toast(`下図の縮尺を設定しました(1px = ${r2(u.mmPerPx)} mm)`);
+            calibrate(one && axis === 'y' ? 1 : k, one && axis === 'x' ? 1 : k, fit.A, d.querySelector('[name=scaleAll]').checked, axis);
+            toast(one ? `下図の${axisName}の縮尺を合わせました` : `下図の縮尺を合わせました${axis ? `。次は${axis === 'x' ? '縦' : '横'}の寸法を1本なぞると、さらに正確になります` : ''}`, 5000);
           },
         },
       ],
     });
     focusFirst(dlg.dlg);
   }
-  function calibrate(k, scaleAll) {
+  // なぞり始めの点 A を動かさずに、下図を横 kx 倍・縦 ky 倍にする
+  function calibrate(kx, ky, A, scaleAll, axis) {
     const u = P().underlay;
-    const ox = u.x, oy = u.y;
-    u.mmPerPx *= k;
-    if (u.mmPerPxY) u.mmPerPxY *= k;
+    const my = u.mmPerPxY || u.mmPerPx;
+    u.x = A.x - (A.x - u.x) * kx; u.y = A.y - (A.y - u.y) * ky;
+    u.mmPerPx *= kx; u.mmPerPxY = my * ky;
     u.calibrated = true;
-    if (scaleAll) scaleModel(ox, oy, k);
+    u.manual = Object.assign({}, u.manual, axis ? { [axis]: true } : { x: true, y: true });
+    for (const w of P().walls) delete w.traced; // 合わせ直す前になぞった長さは、もう比べない
+    if (scaleAll) scaleModel(A.x, A.y, kx, ky);
     renderUnderlay();
     commit();
     fitView();
   }
-  function scaleModel(ox, oy, k) {
-    const sx = (x) => ox + (x - ox) * k, sy = (y) => oy + (y - oy) * k;
+  function scaleModel(ox, oy, kx, ky) {
+    const sx = (x) => ox + (x - ox) * kx, sy = (y) => oy + (y - oy) * ky, k = Math.sqrt(kx * ky);
     const p = P();
     // 寸法を入力して描いた壁(実測値)は対象外。下図から自動検出した(未確定の)壁だけを拡大縮小する
     for (const w of p.walls) {
@@ -1422,12 +1563,12 @@
       w.thick = Math.max(50, Math.round((w.thick * k) / 5) * 5);
       (w.segments || []).forEach((g) => (g.len *= k));
     }
-    for (const c of p.columns) { c.x = sx(c.x); c.y = sy(c.y); if (c.detected) { c.w *= k; c.d *= k; } }
+    for (const c of p.columns) { c.x = sx(c.x); c.y = sy(c.y); if (c.detected) { c.w *= kx; c.d *= ky; } }
     for (const f of p.fixtures) { f.x = sx(f.x); f.y = sy(f.y); }
     for (const l of p.labels) { l.x = sx(l.x); l.y = sy(l.y); }
     for (const ph of p.photos || []) { ph.x = sx(ph.x); ph.y = sy(ph.y); }
     for (const d of p.dims) { d.x1 = sx(d.x1); d.y1 = sy(d.y1); d.x2 = sx(d.x2); d.y2 = sy(d.y2); }
-    for (const z of [...p.zones, ...p.floors]) { z.x = sx(z.x); z.y = sy(z.y); z.w *= k; z.h *= k; }
+    for (const z of [...p.zones, ...p.floors]) { z.x = sx(z.x); z.y = sy(z.y); z.w *= kx; z.h *= ky; }
     p.grid.xs = p.grid.xs.map(sx); p.grid.ys = p.grid.ys.map(sy);
   }
 
@@ -1591,6 +1732,36 @@
   }
 
   // ---------- 床仕上げ ----------
+  // バルコニー(床の仲間として持つ。手すりの線で描き、床の面積・見積には数えない)
+  function balconyDialog(bl, rect, anchor) {
+    const isNew = !bl;
+    const e = bl || Object.assign({ id: NZ.uid(), type: 'balcony' }, rect);
+    const dlg = openDialog({
+      title: isNew ? 'バルコニー' : 'バルコニーの編集', anchor,
+      html: `<div class="row"><label class="f">幅・横 (mm)<input name="w" class="big" inputmode="decimal" value="${roundTo(e.w)}"></label><label class="f">奥行・縦 (mm)<input name="h" class="big" inputmode="decimal" value="${roundTo(e.h)}"></label></div>
+        <div class="note">建物の壁に重なる側の線は、壁の下に隠れます。大きさは、選んで丸い点を引いても直せます。</div>`,
+      buttons: [
+        ...(isNew ? [] : [{ label: '消す', cls: 'danger', onClick: () => { removeEl(e.id); st.sel = null; commit(); } }]),
+        { label: 'キャンセル', onClick: () => { st.temp = null; renderOverlay(); } },
+        {
+          label: 'OK', cls: 'primary', onClick: (d) => {
+            const w = num(d.querySelector('[name=w]').value), h = num(d.querySelector('[name=h]').value);
+            if (!(w > 0) || !(h > 0)) { toast('幅と奥行を数値で入力してください'); return false; }
+            // 上や左へ広がる形で囲んだ場合も、建物に近い側(手前の辺)は元の位置のまま
+            const p = P(), bb = p.walls.length ? NZ.modelBBox(p, false) : null;
+            if (bb && e.y + e.h / 2 < (bb.y0 + bb.y1) / 2) e.y += e.h - h;
+            if (bb && e.x + e.w / 2 < (bb.x0 + bb.x1) / 2 && e.x + e.w <= (bb.x0 + bb.x1) / 2) e.x += e.w - w;
+            e.w = w; e.h = h;
+            if (isNew) p.floors.push(e);
+            st.temp = null;
+            commit();
+          },
+        },
+      ],
+    });
+    focusFirst(dlg.dlg);
+  }
+
   function floorDialog(fl, rect, anchor) {
     const isNew = !fl;
     const e = fl || Object.assign({ id: NZ.uid(), type: st.last.floorType || 'flooring', size: 0, dir: 'h', showName: false }, rect);
@@ -1643,7 +1814,7 @@
     else if (f.coll === 'photos') photoDialog(e);
     else if (f.coll === 'dims') dimDialog(e);
     else if (f.coll === 'zones') zoneDialog(e);
-    else if (f.coll === 'floors') floorDialog(e);
+    else if (f.coll === 'floors') (e.type === 'balcony' ? balconyDialog : floorDialog)(e);
   }
 
   // ---------- 選択バー ----------
@@ -1665,7 +1836,7 @@
     let title = COLL_LABEL[f.coll];
     if (f.coll === 'walls') title = `${(NZ.WALL_KINDS[e.kind] || {}).label || '壁'} ${Math.round(NZ.wallFrame(e).L)}mm`;
     if (f.coll === 'fixtures') title = `${(NZ.FIXTURE_TYPES[e.type] || {}).label} ${Math.round(e.w)}×${Math.round(e.d)}`;
-    if (f.coll === 'floors') title = `床: ${(NZ.FLOOR_TYPES[e.type] || {}).label}`;
+    if (f.coll === 'floors') title = e.type === 'balcony' ? `バルコニー ${Math.round(e.w)}×${Math.round(e.h)}` : `床: ${(NZ.FLOOR_TYPES[e.type] || {}).label}`;
     const btns = [['edit', '編集']];
     if (e.detected) btns.unshift(['confirm', '確定']);
     if (f.coll === 'fixtures') btns.push(['rot', '回転90°']);
@@ -1737,11 +1908,14 @@
   });
 
   // ---------- 寸法チェック(コーション) ----------
+  // 一覧を開いている間だけ調べて、図面に番号を出す
+  const checking = () => !$('#issues').classList.contains('hidden');
   function runCheck() {
     st.issues = NZ.checkDrawing(P(), { tol: +st.settings.checkTol || 10 });
+    if (!checking()) st.issues = [];
     const real = st.issues.filter((i) => i.level !== 'info');
     const b = $('#check-badge');
-    b.textContent = real.length ? String(real.length) : '✓';
+    b.textContent = !checking() ? '' : real.length ? String(real.length) : '✓';
     b.className = 'badge' + (real.some((i) => i.level === 'error') ? ' error' : real.length ? ' warn' : '');
     if (st.issueSel && !st.issues.some((i) => i.key === st.issueSel)) st.issueSel = null;
     if (!$('#issues').classList.contains('hidden')) renderIssues();
@@ -1802,10 +1976,19 @@
     const show = open ?? el.classList.contains('hidden');
     el.classList.toggle('hidden', !show);
     if (show) {
+      setIssuesMini(false);
       if (st.mode !== 'draw') $('#mode-switch [data-mode=draw]').click();
+      runCheck();
       renderIssues();
-    } else { st.issueSel = null; renderOverlay(); }
+      renderOverlay();
+    } else { st.issueSel = null; runCheck(); renderOverlay(); }
   }
+  function setIssuesMini(mini) {
+    $('#issues').classList.toggle('mini', mini);
+    $('#issues-min').textContent = mini ? '開く' : 'たたむ';
+    $('#issues-min').setAttribute('aria-expanded', String(!mini));
+  }
+  $('#issues-min').onclick = () => setIssuesMini(!$('#issues').classList.contains('mini'));
   $('#btn-check').onclick = () => toggleIssues();
   $('#issues-close').onclick = () => toggleIssues(false);
   $('#issues-list').addEventListener('click', (ev) => {
@@ -1917,11 +2100,12 @@
         commit();
         st.mode = 'draw';
         fitView();
-        openDialog({
+        const guide = () => openDialog({
           title: '下図を読み込みました',
-          html: `<p class="note">次に「縮尺合せ」ツールで、図面上の長さが分かっている部分(例: 記載寸法のある壁)をなぞって実寸を入力してください。<br>その後、メニューの「構造壁・柱を自動検出」${AI_ON ? 'または「AIで図面を解析」' : ''}を実行すると、構造壁・柱・水回りの位置を取り込めます。</p>`,
+          html: `<p class="note">次に「縮尺合せ」ツールで、下図に印字してある<b>横の寸法を1本、縦の寸法を1本</b>なぞって、その数字を入れてください。長い寸法ほど正確に合います。<br>その後、メニューの「構造壁・柱を自動検出」${AI_ON ? 'または「AIで図面を解析」' : ''}を実行すると、構造壁・柱・水回りの位置を取り込めます。</p>`,
           buttons: [{ label: '閉じる' }, { label: '縮尺合せへ', cls: 'primary', onClick: () => setTool('calib') }],
         });
+        deskewUnderlay(guide, true);
       };
       img.src = fr.result;
     };
@@ -1936,6 +2120,51 @@
     img.src = u.src;
   });
 
+  // 下図の歪み(傾き・ななめ・台形)を直して、壁が直角になるようにする。
+  // auto=読み込んだ直後: 歪みがはっきりあるときだけ確認の画面を出す。done は、そのあとに続ける処理
+  async function deskewUnderlay(done = () => {}, auto = false) {
+    const u = P().underlay;
+    if (!u || !u.src) { toast('下図がありません。メニューから読み込んでください'); return; }
+    const wait = busy('下図の歪みを調べています…');
+    await new Promise((r) => setTimeout(r, 30)); // 表示を先に出す
+    let img, est, fixed;
+    try {
+      img = await underImg();
+      est = NZ.estimateDeskew(img);
+      if (est && (est.strong || !auto)) fixed = NZ.applyDeskew(img, est.m);
+    } catch (e) { fixed = null; }
+    wait.close();
+    if (!fixed) {
+      if (!auto) toast(est ? '直すほどの歪みは見つかりませんでした' : '下図に、基準にできる縦・横の線が足りません', 4000);
+      done();
+      return;
+    }
+    const hasWalls = P().walls.some((w) => !w.detected);
+    openDialog({
+      title: '下図の歪みを直しますか', wide: true,
+      html: `<div class="row deskew-cmp"><figure><img src="${u.src}" alt="元の下図"><figcaption>元のまま</figcaption></figure><figure><img src="${fixed.src}" alt="直した下図"><figcaption>直したあと</figcaption></figure></div>
+        <div class="note">縦の線がまっすぐ縦に、横の線がまっすぐ横になるように直します。右の図で壁がまっすぐになっていないときは「元のまま」を選んでください。${hasWalls ? '<br>すでに描いた壁は動かないので、直したあとで位置がずれることがあります。' : ''}</div>`,
+      buttons: [
+        { label: '元のまま', onClick: () => { done(); } },
+        {
+          label: '直した下図を使う', cls: 'primary', onClick: () => {
+            const my = u.mmPerPxY || u.mmPerPx;
+            const cx = u.x + (u.w * u.mmPerPx) / 2, cy = u.y + (u.h * my) / 2;
+            const mmX = u.mmPerPx / fixed.scale, mmY = my / fixed.scale;
+            Object.assign(u, { src: fixed.src, w: fixed.w, h: fixed.h, mmPerPx: mmX, x: cx - (fixed.w * mmX) / 2, y: cy - (fixed.h * mmY) / 2 });
+            if (u.mmPerPxY) u.mmPerPxY = mmY;
+            delete u.fitAxes; delete u.manual; // 直したあとの図で、縦・横の縮尺を合わせ直す
+            st.underSrc = u.src;
+            renderUnderlay();
+            commit();
+            fitView();
+            done();
+          },
+        },
+      ],
+    });
+  }
+
   function underlayDialog() {
     const u = P().underlay;
     if (!u) { toast('下図がありません。メニューから読み込んでください'); return; }
@@ -1946,6 +2175,7 @@
         <div class="row"><label class="f">縮尺(1px あたり mm)<input name="mpp" inputmode="decimal" value="${r2(u.mmPerPx)}"></label></div>
         <div class="note">${u.calibrated ? '縮尺合せ済み' : '縮尺未設定(仮に画像幅=12m)。「縮尺合せ」ツールで合わせてください。'}</div>`,
       buttons: [
+        { label: '歪みを直す', onClick: () => { setTimeout(() => deskewUnderlay(), 0); } },
         { label: '下図を削除', cls: 'danger', onClick: () => { P().underlay = null; st.underSrc = null; renderUnderlay(); commit(); } },
         { label: 'キャンセル' },
         {
@@ -2667,14 +2897,16 @@
       title: '使い方', wide: true,
       html: `<div class="help">
         <h4>1. 準備</h4><p>メニュー →「設定」で会社名・作成者・許認可番号を登録します(表題欄の既定値)。</p>
-        <h4>2. 下図を読み込む</h4><p>メニュー →「下図画像を読み込む」で間取り図の画像を読み込むか撮影します。「縮尺合せ」ツールで寸法の分かっている箇所をなぞり、実寸を入力します。</p>
+        <h4>2. 下図を読み込む</h4><p>メニュー →「下図画像を読み込む」で間取り図の画像を読み込むか撮影します。「縮尺合せ」ツールで寸法の分かっている箇所をなぞり、実寸を入力します。横の寸法を1本、縦の寸法を1本合わせると正確です。</p>
+        <p>写真が斜めで壁が直角にならないときは、読み込んだときの「直した下図を使う」か、メニュー →「下図の見え方」→「歪みを直す」で直せます。</p>
         <h4>3. 構造体・水回りを取り込む</h4><p>「構造壁・柱を自動検出」(端末内で処理)${AI_ON ? 'または「AIで図面を解析」(構造壁・柱・キッチン/トイレ/浴室の位置)' : ''}を実行します。オレンジ破線は未確定です。確認後「確定」してください。</p>
         <h4>4. 実測値を入力</h4><p>「壁をなぞる」の道具で、実測した壁をペンでなぞると寸法入力ウインドウが開きます。既存の壁をなぞると、その壁を実寸に修正します。壁の途中にドア・引き戸・折れ戸・窓を入れるときは「分割」に追加します(始点からの順)。吊元・開く方向も指定できます。</p>
-        <h4>内法(実測値)の扱い</h4><p>入力する長さは壁の面から面までの内法です。図面上の壁の長さは「内法+両端でつながる壁の厚み分」で自動計算します。なぞった時点の位置は仮置きで、あとから端に壁をつないだり壁厚を変えたりすると自動で調整されます。一周して辻褄が合わない分は、寸法チェックで「ずれ」として表示されます。壁芯で入力したい場合は、入力ウインドウのチェックを外すか設定で変更します。</p>
+        <h4>内法(実測値)の扱い</h4><p>入力する長さは壁の面から面までの内法です。図面上の壁の長さは「内法+両端でつながる壁の厚み分」で自動計算します。なぞった時点の位置は仮置きで、あとから端に壁をつないだり壁厚を変えたりすると自動で調整されます。一周して辻褄が合わない分は、寸法チェックで「ずれ」として表示されます。図面に印字してある寸法(壁の中心から中心)を入れる場合は、入力ウインドウで「芯々」を選びます。</p>
         <h4>5. 設備・家具・床</h4><p>「設備」ツールで位置をタップし、種類・サイズを選ぶか${AI_ON ? '、品番を入力して「ネット検索」で寸法を取得します' : '、寸法を入力します'}。「家具」ツールでテーブル・椅子などの置き家具や、棚・収納などの造作家具を置けます。「床」ツールで範囲を囲み、フローリング・カーペット・タイル・畳などを選びます。</p>
         <h4>6. 通り芯・寸法・室名</h4><p>メニュー →「通り芯の設定」で A,B,C / 1,2,3 の通り芯を作ります(構造体から自動生成も可)。「寸法」ツールで任意の寸法、「部屋名」で部屋の名前を入れます。壁で囲まれた部屋に部屋名を置くと、その部屋の内法(幅と奥行き)が自動で出ます(下の「表示」で消せます)。</p>
         <h4>7. 出力</h4><p>上部の「印刷・保存」で印刷される図面そのものを確認し、印刷/PDF・PNGで保存します(SVGはメニューから)。「用紙で見る」では用紙の上で図面を確認できます。</p>
-        <h4>8. 寸法チェック(コーション)</h4><p>上部の「チェック」ボタンの数字は、辻褄の合わない寸法の件数です。壁のずれ、向かい合う壁の長さの違い、建具・設備が収まらない、ドアの開閉が当たる、下図との大きな差(入力ミスの疑い)などを図面上の⚠番号で示します。一覧の「測り直す」でその場で修正でき、「要再測リストを印刷」で現場用のチェックシートを出せます。許容差は設定で変更できます。</p>
+        <p>寸法チェックが比べるのは、長さの欄に自分で数字を入れた壁だけです(なぞった長さのまま「OK」した壁や、ドラッグで長さが変わった壁は対象外)。</p>
+        <h4>8. 辻褄の確認</h4><p>寸法を入れている間は判定しません。入力が終わったら上部の「辻褄確認」を押すと、一覧と件数が出ます。壁のずれ、向かい合う壁の長さの違い、建具・設備が収まらない、ドアの開閉が当たる、下図との大きな差(入力ミスの疑い)などを図面上の⚠番号で示します。一覧の「測り直す」でその場で修正でき、「要再測リストを印刷」で現場用のチェックシートを出せます。許容差は設定で変更できます。</p>
         <h4>下図だけを見る</h4><p>下の「表示」で「作成した図面」をオフにすると、下図(間取り図)だけになります。その間は移動と拡大だけできます。オンに戻すと元どおりです。</p>
         <h4>展開図</h4><p>部屋の中に「部屋名」を置き、画面上部の「展開図」を押すと、その部屋の A面(北)・B面(東)・C面(南)・D面(西)が1枚に並びます。指2本で拡大・縮小、指1本で移動できます(「−・全体・＋」のボタンもあります)。壁や建具をタップすると平面図に戻って編集できます。建具の高さ・窓の腰高は、壁の編集画面の分割欄で入力します(空欄は標準値で「*」付き)。</p>
         <h4>パース(仕上がりイメージ)</h4><p>部屋の中に「部屋名」を置き、画面上部の「パース」を押すと、その部屋が立体で表示されます。右の欄で床・壁・天井・巾木・建具の色、窓のカーテン、照明を選びます。指でドラッグすると向きが変わり、2本指で近づいたり離れたりできます。「画像を保存」「印刷・PDF」でお客様に渡せます。メーカーと品番は文字で記録され、仕上表・見積に載ります。色と柄はイメージで、実際の製品とは異なります。</p>
@@ -2682,7 +2914,7 @@
         <h4>仕上表・概算見積</h4><p>画面上部の「見積」で、部屋ごとの床・壁・天井面積、巾木・廻り縁の長さ、建具・設備の個数が図面から自動で出ます。材料単価・工賃単価を入れると金額・消費税・合計を計算します。入れた単価はこの端末に記憶され、次の図面でも使われます。配管・解体・諸経費などは「＋行を追加」で入れます。</p>
         <h4>写真で建具を測る</h4><p>壁を選んで「写真で測る」を押し、四隅が写るように壁を撮ります。四隅に○を合わせて実測した壁の幅・高さを入れると、写真の歪みを補正します。補正した画像でドア・窓を囲むと、位置・幅・腰高・高さを計算して壁に反映します。値は目安なので、実測できる箇所は実測値に直してください。</p>
         <h4>消す・戻す</h4><p>左の「消す」を選んで、消したい物をタップします。なぞると、なぞった物をまとめて消せます。「選ぶ」でタップして、下に出る「消す」を押しても消せます。間違えたときは、右上の「戻す」で1つ前に戻ります。戻しすぎたら「進む」を押します。</p>
-        <h4>操作</h4><ul><li>ペン・指1本: 作図 / 指2本: 画面の移動・拡大縮小(下の「表示」→「指1本で描く」をオフにすると、指1本で画面移動)</li><li>長さ欄は「1820+910」のような計算式も使えます</li><li>データは端末内に自動保存されます。別端末へは「データ書き出し(.json)」で移せます</li></ul>
+        <h4>操作</h4><ul><li>ペン・指1本: 作図 / 指2本: 画面の移動・拡大縮小(下の「表示」→「指1本で描く」をオフにすると、指1本で画面移動)</li><li>パソコン: トラックパッドは2本指でなぞると画面の移動、つまむと拡大・縮小。マウスはホイールで上下、Shift+ホイールで左右、Ctrl(⌘)+ホイールで拡大・縮小。「選ぶ」で何もない所をドラッグしても動きます。左下の＋−でも拡大・縮小できます</li><li>長さ欄は「1820+910」のような計算式も使えます</li><li>データは端末内に自動保存されます。別端末へは「データ書き出し(.json)」で移せます</li></ul>
       </div>`,
       buttons: [{ label: '閉じる', cls: 'primary' }],
     });
@@ -2723,6 +2955,7 @@
     if (st.view !== 'plan' && !(e.metaKey || e.ctrlKey)) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? $('#btn-redo').click() : $('#btn-undo').click(); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && st.sel) { removeEl(st.sel); st.sel = null; commit(); }
+    else if (e.key === 'Escape' && !$('#issues').classList.contains('hidden')) { toggleIssues(false); }
     else if (e.key === 'Escape') { st.sel = null; st.temp = null; renderOverlay(); renderSelbar(); }
     else if (e.key === ' ') { spaceDown = true; }
     else if (e.key === 'e') editEl(st.sel);

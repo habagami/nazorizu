@@ -40,7 +40,7 @@
         }
       }
       const floors = {};
-      if (complete) for (const fl of p.floors || []) {
+      if (complete) for (const fl of (p.floors || []).filter((f) => f.type !== 'balcony')) {
         const a = clipArea(fl, b);
         if (a <= 0) continue;
         floors[fl.type] = (floors[fl.type] || 0) + a;
@@ -51,7 +51,7 @@
     }
     // 部屋に入っていない床の範囲は、囲んだ範囲そのままの面積(壁芯までの範囲のため、やや大きめ)
     let floorOutside = 0;
-    for (const fl of p.floors || []) {
+    for (const fl of (p.floors || []).filter((f) => f.type !== 'balcony')) {
       if (usedFloor.has(fl.id)) continue;
       floorsByType[fl.type] = (floorsByType[fl.type] || 0) + fl.w * fl.h;
       floorOutside += fl.w * fl.h;

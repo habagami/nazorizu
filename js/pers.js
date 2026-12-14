@@ -19,7 +19,7 @@
   function planFloor(room) {
     const b = NZ.elevFaces(P(), room).bounds;
     let best = null, area = 0;
-    for (const f of P().floors || []) {
+    for (const f of (P().floors || []).filter((x) => x.type !== 'balcony')) {
       const a = Math.max(0, Math.min(f.x + f.w, b.x1) - Math.max(f.x, b.x0)) * Math.max(0, Math.min(f.y + f.h, b.y1) - Math.max(f.y, b.y0));
       if (a > area) { area = a; best = f.type; }
     }

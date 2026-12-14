@@ -93,6 +93,35 @@
     return chains;
   }
 
+  // その壁の寸法が、自分で入れた数字か(なぞっただけ・自動で出た数字では、辻褄を判定しない)
+  // entered がない以前の図面の壁は、内法で入れた壁を「入れた数字」とみなす
+  const isEntered = (w) => (w.entered === undefined ? !!(w.innerMode && w.inner > 0) : !!w.entered);
+
+  // チェーンの端(t)で突き当たる、直角の壁の並び。なければ null
+  function boundAt(chains, ch, t) {
+    let best = null;
+    for (const pc of chains) {
+      if (Math.abs(dot(pc.u, ch.u)) > 0.1) continue;
+      const pos = pc.line * dot(pc.n, ch.u); // 直角の壁が、ch の向きのどの位置にあるか
+      const d = Math.abs(pos - t), thick = Math.max(...pc.walls.map((w) => w.thick));
+      if (d > thick / 2 + 150) continue;
+      const across = ch.line * dot(ch.n, pc.u);
+      if (across < pc.t0 - 200 || across > pc.t1 + 200) continue;
+      if (!best || d < best.d) best = { d, pc };
+    }
+    return best && best.pc;
+  }
+  // 入れた寸法から出した、並び全体の内法(途中で突き当たる壁の厚みを含む)
+  function chainInner(walls, ch) {
+    const list = ch.walls.map((w) => {
+      const r = NZ.wallEndExt(walls, w);
+      const rev = dot({ x: w.x2 - w.x1, y: w.y2 - w.y1 }, ch.u) < 0;
+      const inner = w.innerMode && w.inner > 0 ? w.inner : NZ.wallFrame(w).L - r.e0 - r.e1;
+      return { inner, a: rev ? r.e1 : r.e0, b: rev ? r.e0 : r.e1, t: Math.min(dot({ x: w.x1, y: w.y1 }, ch.u), dot({ x: w.x2, y: w.y2 }, ch.u)) };
+    }).sort((p, q) => p.t - q.t);
+    return list.reduce((s, g, i) => s + g.inner + (i ? g.a : 0) + (i < list.length - 1 ? g.b : 0), 0);
+  }
+
   /**
    * @returns [{key, level:'error'|'warn'|'info', kind, msg, x, y, ids, line?, area?}]
    */
@@ -137,8 +166,9 @@
           if (rc.d <= o.thick / 2 + 2 && rc.t > 0 && rc.t < 1) connected = true;
           else if (r.t > 0.001 && r.t < 0.999 && (!best || r.d < best.d)) best = { d: r.d, q: r.q, o };
         }
-        if (connected || !best) continue;
-        const lim = Math.max(400, w.thick * 3);
+        // 両方とも自分で寸法を入れた壁のときだけ「ずれ」とする
+        if (connected || !best || !isEntered(w) || !isEntered(best.o)) continue;
+        const lim = Math.max(250, w.thick * 2); // これより離れている端は、わざと開けた所とみなす
         if (best.d <= lim) {
           push({
             level: best.d > 50 ? 'error' : 'warn', kind: 'gap', ids: [w.id, best.o.id], sub: which, x: e.x, y: e.y, line: { a: e, b: best.q },
@@ -149,16 +179,20 @@
     }
 
     // 3. 向かい合う壁の長さが違う
+    // 比べるのは「両端が同じ2つの壁に突き当たる」向かい合わせで、どちらも自分で寸法を入れた壁のときだけ。
+    // 比べる数字は内法(芯々の長さは、相手の壁の厚みや端の位置で変わるので使わない)
     const chains = wallChains(walls);
+    const rooms = chains.map((c) => ({ c, b0: boundAt(chains, c, c.t0), b1: boundAt(chains, c, c.t1), ok: c.walls.every(isEntered) }));
     const seen = new Set();
-    for (const a of chains) {
+    for (const A of rooms) {
+      const a = A.c;
+      if (!A.ok || !A.b0 || !A.b1) continue;
       let best = null;
-      for (const b of chains) {
-        if (a === b || Math.abs(a.ang - b.ang) > 0.02) continue;
+      for (const B of rooms) {
+        const b = B.c;
+        if (A === B || !B.ok || B.b0 !== A.b0 || B.b1 !== A.b1 || Math.abs(a.ang - b.ang) > 0.02) continue;
         const dist = Math.abs(a.line - b.line);
         if (dist < 300 || dist > 20000) continue;
-        // 同じ範囲を意図している(両端の差が小さい)ものだけ比較
-        if (Math.abs(a.t0 - b.t0) > 600 || Math.abs(a.t1 - b.t1) > 600) continue;
         if (!best || dist < best.dist) best = { b, dist };
       }
       if (!best) continue;
@@ -166,19 +200,14 @@
       const k = [a.ids.join(), b.ids.join()].sort().join('|');
       if (seen.has(k)) continue;
       seen.add(k);
-      // 1本の壁どうしで、どちらも内法で入れた壁なら、入れた内法の数字で比べる(画面に出ている数字と同じ)
-      const innerOf = (ch) => (ch.walls.length === 1 && ch.walls[0].innerMode && ch.walls[0].inner > 0 ? ch.walls[0].inner : null);
-      const ia = innerOf(a), ib = innerOf(b);
-      const useInner = ia !== null && ib !== null;
-      const La = useInner ? ia : a.t1 - a.t0, Lb = useInner ? ib : b.t1 - b.t0;
+      const La = chainInner(walls, a), Lb = chainInner(walls, b);
       const diff = Math.abs(La - Lb);
       if (diff > tol) {
         const mid = (ch) => { const t = (ch.t0 + ch.t1) / 2; return { x: ch.u.x * t + ch.n.x * ch.line, y: ch.u.y * t + ch.n.y * ch.line }; };
         const ma = mid(a), mb = mid(b);
-        const kindTxt = useInner ? '内法' : '壁の芯から芯までの長さ';
         push({
           level: diff > 50 ? 'error' : 'warn', kind: 'opposite', ids: [...a.ids, ...b.ids], x: (ma.x + mb.x) / 2, y: (ma.y + mb.y) / 2, line: { a: ma, b: mb },
-          msg: `向かい合う2つの壁の${kindTxt}が ${R(diff)}mm 違います(${R(La)}mm と ${R(Lb)}mm)。部屋が四角なら同じになるはずなので、どちらかの数字を確かめてください。`,
+          msg: `向かい合う2つの壁の内法が ${R(diff)}mm 違います(${R(La)}mm と ${R(Lb)}mm)。部屋が四角なら同じになるはずなので、どちらかの数字を確かめてください。`,
         });
       }
     }
@@ -236,7 +265,7 @@
 
     // 7. 下図の長さと入力値の差(入力ミスの疑い)
     for (const w of walls) {
-      if (!w.traced) continue;
+      if (!w.traced || !isEntered(w)) continue;
       const L = NZ.wallFrame(w).L;
       const diff = Math.abs(L - w.traced);
       if (diff > Math.max(200, L * 0.1)) {

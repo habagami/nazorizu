@@ -85,12 +85,18 @@
     });
   };
 
-  // 手で端点を動かしたときなど、今の形から内法を取り直す
-  NZ.syncInner = function (p) {
+  // 手で端点を動かしたときなど、今の形から内法を取り直す。ids を渡すと、その壁(形が変わった壁)だけ。
+  // 数字が変わった壁は「自分で入れた寸法」ではなくなるので、寸法チェックの対象から外す
+  NZ.syncInner = function (p, ids) {
     for (const w of p.walls) {
       const r = NZ.wallEndExt(p.walls, w);
       w.ext0 = r.e0; w.ext1 = r.e1;
-      if (w.innerMode) w.inner = Math.max(1, NZ.wallFrame(w).L - r.e0 - r.e1);
+      if (ids && !ids.has(w.id)) continue;
+      if (w.innerMode) {
+        const v = Math.max(1, NZ.wallFrame(w).L - r.e0 - r.e1);
+        if (Math.abs(v - (w.inner || 0)) > 1) w.entered = false;
+        w.inner = v;
+      }
     }
   };
 })();
