@@ -624,6 +624,7 @@
     if (t !== 'select') st.welcomeOff = true;
     $$('#tools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
     $('#hint').textContent = HINTS[t] || '';
+    $('#fit4-btn').classList.toggle('hidden', !(t === 'calib' && P().underlay));
     // 描く・消す道具を選んだら、隠していた図面を戻す
     if (t !== 'select' && t !== 'calib' && !$('#lay-model').checked) { $('#lay-model').checked = true; renderUnderlay(); renderAll(); }
     renderOverlay();
@@ -2102,8 +2103,8 @@
         fitView();
         const guide = () => openDialog({
           title: '下図を読み込みました',
-          html: `<p class="note">次に「縮尺合せ」ツールで、下図に印字してある<b>横の寸法を1本、縦の寸法を1本</b>なぞって、その数字を入れてください。長い寸法ほど正確に合います。<br>その後、メニューの「構造壁・柱を自動検出」${AI_ON ? 'または「AIで図面を解析」' : ''}を実行すると、構造壁・柱・水回りの位置を取り込めます。</p>`,
-          buttons: [{ label: '閉じる' }, { label: '縮尺合せへ', cls: 'primary', onClick: () => setTool('calib') }],
+          html: `<p class="note">図面に横・縦の寸法が印字してあるときは、<b>「図面の寸法で合わせる」</b>で4つの角を指定すると、下図がその寸法にぴったり合います。<br>寸法が一部しか分からないときは「縮尺合せ」で長さの分かる所をなぞってください。<br>その後、メニューの「構造壁・柱を自動検出」${AI_ON ? 'または「AIで図面を解析」' : ''}を実行すると、構造壁・柱・水回りの位置を取り込めます。</p>`,
+          buttons: [{ label: '閉じる' }, { label: '縮尺合せへ', onClick: () => setTool('calib') }, { label: '図面の寸法で合わせる', cls: 'primary', onClick: () => { setTimeout(cornerFitUnderlay, 0); } }],
         });
         deskewUnderlay(guide, true);
       };
@@ -2165,6 +2166,41 @@
     });
   }
 
+  // 下図を、図面に印字してある横・縦の寸法にぴったり合わせる(4つの角を指定する)
+  async function cornerFitUnderlay() {
+    const u = P().underlay;
+    if (!u || !u.src) { toast('下図がありません。メニューから読み込んでください'); return; }
+    const img = await underImg();
+    const my = u.mmPerPxY || u.mmPerPx;
+    const walls = P().walls.filter((w) => !w.detected);
+    let quad = null, anchor = null;
+    if (walls.length > 1) { // 描いた壁の外まわりを、丸の最初の位置にする
+      const xs = walls.flatMap((w) => [w.x1, w.x2]), ys = walls.flatMap((w) => [w.y1, w.y2]);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      anchor = { x: x0, y: y0 };
+      const q = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => [(x - u.x) / u.mmPerPx, (y - u.y) / my]);
+      if (q.every(([x, y]) => x > 0 && y > 0 && x < u.w && y < u.h)) quad = q;
+    }
+    NZ.openCornerFit({
+      img, quad, root: $('#modal-root'), toast, num,
+      onDone: (q, wmm, hmm) => {
+        const r = NZ.warpToRect(img, q, wmm, hmm);
+        if (!r) { toast('合わせられませんでした。4つの丸の位置を確かめてください'); return false; }
+        // 壁を描いてあれば、左上の角を壁の左上に重ねる。まだなら、左上の丸があった場所のまま
+        const at = anchor || { x: u.x + q[0][0] * u.mmPerPx, y: u.y + q[0][1] * my };
+        Object.assign(u, { src: r.src, w: r.w, h: r.h, mmPerPx: r.mmPerPx, mmPerPxY: r.mmPerPx, x: at.x - r.left * r.mmPerPx, y: at.y - r.top * r.mmPerPx, visible: true, calibrated: true, manual: { x: true, y: true } });
+        delete u.fitAxes;
+        for (const w of P().walls) delete w.traced;
+        st.underSrc = u.src;
+        renderUnderlay();
+        commit();
+        fitView();
+        toast(`下図を 横${Math.round(wmm)}×縦${Math.round(hmm)}mm に合わせました`, 4000);
+        return true;
+      },
+    });
+  }
+
   function underlayDialog() {
     const u = P().underlay;
     if (!u) { toast('下図がありません。メニューから読み込んでください'); return; }
@@ -2175,6 +2211,7 @@
         <div class="row"><label class="f">縮尺(1px あたり mm)<input name="mpp" inputmode="decimal" value="${r2(u.mmPerPx)}"></label></div>
         <div class="note">${u.calibrated ? '縮尺合せ済み' : '縮尺未設定(仮に画像幅=12m)。「縮尺合せ」ツールで合わせてください。'}</div>`,
       buttons: [
+        { label: '図面の寸法で合わせる', cls: 'primary', onClick: () => { setTimeout(cornerFitUnderlay, 0); } },
         { label: '歪みを直す', onClick: () => { setTimeout(() => deskewUnderlay(), 0); } },
         { label: '下図を削除', cls: 'danger', onClick: () => { P().underlay = null; st.underSrc = null; renderUnderlay(); commit(); } },
         { label: 'キャンセル' },
@@ -2191,6 +2228,8 @@
       ],
     });
   }
+
+  $('#fit4-btn').addEventListener('click', cornerFitUnderlay);
 
   // ---------- 検出結果の取り込み ----------
   const pxToMm = (u, x, y) => ({ x: u.x + x * u.mmPerPx, y: u.y + y * (u.mmPerPxY || u.mmPerPx) });
@@ -2897,7 +2936,7 @@
       title: '使い方', wide: true,
       html: `<div class="help">
         <h4>1. 準備</h4><p>メニュー →「設定」で会社名・作成者・許認可番号を登録します(表題欄の既定値)。</p>
-        <h4>2. 下図を読み込む</h4><p>メニュー →「下図画像を読み込む」で間取り図の画像を読み込むか撮影します。「縮尺合せ」ツールで寸法の分かっている箇所をなぞり、実寸を入力します。横の寸法を1本、縦の寸法を1本合わせると正確です。</p>
+        <h4>2. 下図を読み込む</h4><p>メニュー →「下図画像を読み込む」で間取り図の画像を読み込むか撮影します。「縮尺合せ」ツールで寸法の分かっている箇所をなぞり、実寸を入力します。横の寸法を1本、縦の寸法を1本合わせると正確です。図面に横・縦の寸法が印字してあるときは、「図面の寸法で合わせる」で4つの角を指定すると、ぴったり合います。</p>
         <p>写真が斜めで壁が直角にならないときは、読み込んだときの「直した下図を使う」か、メニュー →「下図の見え方」→「歪みを直す」で直せます。</p>
         <h4>3. 構造体・水回りを取り込む</h4><p>「構造壁・柱を自動検出」(端末内で処理)${AI_ON ? 'または「AIで図面を解析」(構造壁・柱・キッチン/トイレ/浴室の位置)' : ''}を実行します。オレンジ破線は未確定です。確認後「確定」してください。</p>
         <h4>4. 実測値を入力</h4><p>「壁をなぞる」の道具で、実測した壁をペンでなぞると寸法入力ウインドウが開きます。既存の壁をなぞると、その壁を実寸に修正します。壁の途中にドア・引き戸・折れ戸・窓を入れるときは「分割」に追加します(始点からの順)。吊元・開く方向も指定できます。</p>

@@ -542,8 +542,8 @@
         const t = Math.min(100, fl.w / 8, fl.h / 8); // 手すりの幅
         const box = (d) => `<rect x="${r2(fl.x + d)}" y="${r2(fl.y + d)}" width="${r2(fl.w - 2 * d)}" height="${r2(fl.h - 2 * d)}" fill="none" stroke="#222" stroke-width="${r2(0.25 * S)}"/>`;
         floors += `<g data-id="${fl.id}"><rect x="${r2(fl.x)}" y="${r2(fl.y)}" width="${r2(fl.w)}" height="${r2(fl.h)}" fill="#f4f4f1"/>${box(0)}${box(t)}`
-          + `<text x="${r2(fl.x + fl.w / 2)}" y="${r2(fl.y + fl.h / 2)}" text-anchor="middle" font-size="${r2(2.6 * S)}" fill="#222">バルコニー</text>`
-          + `<text x="${r2(fl.x + fl.w / 2)}" y="${r2(fl.y + fl.h / 2 + 3 * S)}" text-anchor="middle" font-size="${r2(2.2 * S)}" fill="#222">${Math.round(fl.w)}×${Math.round(fl.h)}</text></g>`;
+          + `<text x="${r2(fl.x + fl.w / 2)}" y="${r2(fl.y + fl.h * 0.68)}" text-anchor="middle" font-size="${r2(2.6 * S)}" fill="#222">バルコニー</text>`
+          + `<text x="${r2(fl.x + fl.w / 2)}" y="${r2(fl.y + fl.h * 0.68 + 3 * S)}" text-anchor="middle" font-size="${r2(2.2 * S)}" fill="#222">${Math.round(fl.w)}×${Math.round(fl.h)}</text></g>`;
         continue;
       }
       const pid = `${o.prefix}-fl-${fl.id}`;
