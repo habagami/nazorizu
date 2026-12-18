@@ -535,6 +535,35 @@
       toolMove(p, e);
     }
   });
+  // 右クリック(トラックパッドの2本指タップ): 選んだ図形・トイレのタンクの「点」を消す。辺の上なら点を足す
+  cv.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (st.mode !== 'draw' || !st.sel) return;
+    const f = findEl(st.sel);
+    if (!f) return;
+    let pts = null, ox = 0, oy = 0, min = 3;
+    if (f.coll === 'shapes') { pts = f.el.pts; min = f.el.closed ? 3 : 2; }
+    else if (f.coll === 'fixtures' && toiletHandles(f.el).length) { pts = ensureTkPts(f.el); ox = f.el.x; oy = f.el.y; }
+    if (!pts) return;
+    const p = screenToWorld(e.clientX, e.clientY), z = view().zoom, tol = (lastPointerType === 'touch' ? 26 : 14) / z;
+    const i = pts.findIndex((q) => Math.hypot(p.x - (ox + q.x), p.y - (oy + q.y)) < tol);
+    if (i >= 0) {
+      if (pts.length <= min) { toast(`これ以上は消せません(最低${min}点)`); return; }
+      pts.splice(i, 1);
+      commit();
+      return;
+    }
+    const closed = f.coll === 'fixtures' || f.el.closed, n = closed ? pts.length : pts.length - 1;
+    let best = -1, bd = tol * 1.4, bp = null;
+    for (let k = 0; k < n; k++) {
+      const a = { x: ox + pts[k].x, y: oy + pts[k].y }, b = { x: ox + pts[(k + 1) % pts.length].x, y: oy + pts[(k + 1) % pts.length].y };
+      const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+      const q = { x: a.x + dx * t, y: a.y + dy * t }, dd = Math.hypot(p.x - q.x, p.y - q.y);
+      if (dd < bd) { bd = dd; best = k; bp = q; }
+    }
+    if (best >= 0) { pts.splice(best + 1, 0, Object.assign({}, { x: Math.round(bp.x - ox), y: Math.round(bp.y - oy) })); commit(); }
+  });
   const endPointer = (e) => {
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
@@ -1764,6 +1793,7 @@
         <label class="chk"><input type="checkbox" name="all">すべての角に同じRを入れる</label>
         <div class="note">角の点を引いて動かすこともできます。長い辺の半分より大きいRは、その長さまでになります。</div>`,
       buttons: [
+        { label: 'この点を消す', cls: 'danger', onClick: () => { const min = sh.closed ? 3 : 2; if (sh.pts.length <= min) { toast(`これ以上は消せません(最低${min}点)`); return false; } sh.pts.splice(i, 1); commit(); } },
         { label: 'キャンセル' },
         {
           label: 'OK', cls: 'primary', onClick: (d) => {
@@ -1788,7 +1818,7 @@
         <div class="row"><label class="f">名前(図形の中に表示・空欄は表示なし)<input name="name" value="${esc(e.name || '')}" placeholder="例: トイレ"></label><label class="f">全部の角のR (mm・空欄は変えない)<input name="allr" inputmode="decimal" value=""></label></div>
         <label class="chk"><input type="checkbox" name="closed" ${e.closed ? 'checked' : ''}>端をつないで、閉じた形にする</label>
         <label class="chk"><input type="checkbox" name="smooth" ${e.smooth ? 'checked' : ''}>角をなめらかな曲線にする(丸い形・湯船など)</label>
-        <div class="note">描いたあと、選ぶと現れる丸い点を引いて形を整えられます。点をタップすると、その角だけRを変えられます。寸法は「寸法」ツールで入れてください。</div>`,
+        <div class="note">描いたあと、選ぶと現れる丸い点を引いて形を整えられます。点をタップすると、その角だけRを変えたり消したりできます。点の上で右クリックでも消せ、辺の上で右クリックすると点が増えます。寸法は「寸法」ツールで入れてください。</div>`,
       buttons: [
         ...(isNew ? [] : [{ label: '消す', cls: 'danger', onClick: () => { removeEl(e.id); st.sel = null; commit(); } }]),
         ...(extra || []),
@@ -2017,7 +2047,7 @@
       const r = optRows(type, cur);
       const free = (NZ.FIXTURE_TYPES[type].opts || []).some((o) => o.fold) && r.fold.length;
       return r.main.join('')
-        + (free ? `<div class="note" style="flex:1 1 100%">「OK」を押すと、図面のトイレに赤い丸(タンク・便器)が出ます。タンクの角(赤い丸)を1つずつつかんで、下図の形に合わせます。辺の白い小さな丸をつかむと角が増え、角を2回タップすると消せます。緑の丸でタンク・便器の全体を動かし、白い大きな丸で回します。</div>
+        + (free ? `<div class="note" style="flex:1 1 100%">「OK」を押すと、図面のトイレに赤い丸(タンク・便器)が出ます。タンクの角(赤い丸)を1つずつつかんで、下図の形に合わせます。辺の白い小さな丸をつかむと角が増えます。角の上で右クリック(トラックパッドは2本指タップ)か、角を2回タップで消せます。辺の上で右クリックすると角が増えます。緑の丸でタンク・便器の全体を動かし、白い大きな丸で回します。</div>
         <details style="flex:1 1 100%"><summary style="cursor:pointer;font-weight:700;padding:6px 0">数字で入れる(つかんで動かすときは不要)</summary><div class="row">${r.fold.join('')}</div></details>` : '');
     };
     const dlg = openDialog({

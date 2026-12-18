@@ -801,7 +801,7 @@
 
   // 用紙の枠・表題欄・スケールバー・方位・備考(平面図と展開図で共用)
   NZ.sheetFrame = function (m, W, H, S, opts = {}) {
-    const TB = 40, TW = 190, M = 10;
+    const TB = 40, M = 10, narrow = W - 2 * M < 230, TW = narrow ? 125 : 190;
     const T = (x, y, txt, size, anchor = 'start', weight = 400, maxW = 0) => {
       const fs = maxW ? fitSize(txt, maxW, size) : size;
       return `<text x="${r2(x)}" y="${r2(y)}" font-size="${r2(fs)}" text-anchor="${anchor}" font-weight="${weight}" font-family="${FONT}" fill="#111">${esc(txt)}</text>`;
@@ -822,7 +822,7 @@
     s += T(x0 + 3, y + 6.3, m.company || '', 4.6, 'start', 700, TW - 6);
     if (m.companySub) s += T(x0 + 3, y + 10.4, m.companySub, 2.2, 'start', 400, TW - 6);
     y += rows[0];
-    const L1 = 18, V1 = 62, L2 = 22, V2 = TW - L1 - V1 - L2;
+    const L1 = 18, V1 = narrow ? 50 : 62, L2 = 22, V2 = TW - L1 - V1 - L2;
     const cell = (label, value, xs, lw, vw, yy) => ln(xs + lw, yy, xs + lw, yy + 7) + T(xs + lw / 2, yy + 4.6, label, 2.2, 'middle') + T(xs + lw + 2, yy + 4.9, value, 3, 'start', 400, vw - 4);
     s += ln(x0, y, W - M, y) + cell('物件名', m.name, x0, L1, TW - L1, y);
     y += 7;
@@ -836,12 +836,12 @@
     s += pair('作成者', m.author, '許認可番号', m.license);
     // スケールバー
     const leftW = x0 - M;
-    const maxBar = Math.min(100, leftW - 50);
+    const maxBar = narrow ? leftW - 14 : Math.min(100, leftW - 50);
     const cands = [500, 1000, 2000, 3000, 5000, 10000, 20000];
     let Lm = cands[0];
     for (const c of cands) if (c / S <= maxBar) Lm = c;
-    const bx = M + 6, by = sy + 18, bl = Lm / S, seg = bl / 5;
-    s += T(bx, sy + 8, `SCALE 1/${S}`, 3, 'start', 600);
+    const bx = M + 6, by = narrow ? sy + 27 : sy + 18, bl = Lm / S, seg = bl / 5;
+    s += T(bx, narrow ? sy + 9 : sy + 8, `SCALE 1/${S}`, 3, 'start', 600);
     for (let i = 0; i < 5; i++) s += `<rect x="${r2(bx + i * seg)}" y="${r2(by)}" width="${r2(seg)}" height="2.2" fill="${i % 2 ? '#fff' : '#111'}" stroke="#111" stroke-width="0.2"/>`;
     for (let i = 0; i <= 5; i++) {
       const v = (Lm / 5) * i;
@@ -849,12 +849,12 @@
       s += T(bx + i * seg, by + 6, lbl, 2.2, 'middle');
     }
     // 方位
-    const nx = bx + bl + 18, ny = sy + 20;
-    if (opts.north !== false && nx + 10 < x0) {
+    const nx = narrow ? x0 - 12 : bx + bl + 18, ny = narrow ? sy + 17 : sy + 20;
+    if (opts.north !== false && (narrow || nx + 10 < x0)) {
       s += `<g transform="translate(${r2(nx)} ${r2(ny)}) rotate(${+m.north || 0})"><circle r="7" fill="none" stroke="#111" stroke-width="0.25"/><path d="M0,-6.5 L2.6,4 L0,2.4 L-2.6,4Z" fill="#111"/>${T(0, -8.2, 'N', 3, 'middle', 700)}</g>`;
     }
     // 備考
-    if (m.note) {
+    if (m.note && !narrow) {
       const nxs = nx + 14;
       const avail = x0 - nxs - 3;
       if (avail > 20) {
