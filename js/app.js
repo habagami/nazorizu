@@ -1955,18 +1955,27 @@
     const typeOpts = cats.map((c) => `<optgroup label="${NZ.FIXTURE_CATS[c]}">` + Object.entries(NZ.FIXTURE_TYPES).filter(([k]) => NZ.fixtureGroup(k) === c).map(([k, v]) => `<option value="${k}" ${k === e.type ? 'selected' : ''}>${v.label}</option>`).join('') + '</optgroup>').join('');
     let shape = e.shape;
     // 種類ごとの細かい設定(口数・タンクの位置など)の入力欄
-    const optHtml = (type, cur) => ((NZ.FIXTURE_TYPES[type] || {}).opts || []).filter((o) => {
+    const optRows = (type, cur) => ((NZ.FIXTURE_TYPES[type] || {}).opts || []).filter((o) => {
       const at = (k) => (cur && cur[k] !== undefined ? cur[k] : ((NZ.FIXTURE_TYPES[type].opts || []).find((x) => x.key === k) || {}).def);
       const hit = (k, v) => (Array.isArray(v) ? v.map(String).includes(String(at(k))) : String(at(k)) === String(v));
       if (o.when && !Object.entries(o.when).every(([k, v]) => hit(k, v))) return false;
       if (o.unless && Object.entries(o.unless).some(([k, v]) => hit(k, v))) return false;
       return true;
-    }).map((o) => {
+    }).reduce((acc, o) => {
       const v = cur && cur[o.key] !== undefined ? cur[o.key] : o.def;
-      return o.num
+      const h = o.num
         ? `<label class="f">${o.label}<input name="opt-${o.key}" inputmode="decimal" value="${esc(String(v))}"></label>`
         : `<label class="f">${o.label}<select name="opt-${o.key}">${o.choices.map(([cv, cl]) => `<option value="${cv}" ${String(cv) === String(v) ? 'selected' : ''}>${cl}</option>`).join('')}</select></label>`;
-    }).join('');
+      if (o.fold) acc.fold.push(h); else acc.main.push(h);
+      return acc;
+    }, { main: [], fold: [] });
+    const optHtml = (type, cur) => {
+      const r = optRows(type, cur);
+      const free = (NZ.FIXTURE_TYPES[type].opts || []).some((o) => o.fold) && r.fold.length;
+      return r.main.join('')
+        + (free ? `<div class="note" style="flex:1 1 100%">「OK」を押すと、図面のトイレに赤い丸(タンク・便器)が出ます。丸をつかんで動かすと、下図に重ねて合わせられます。白い丸は向きを回します。</div>
+        <details style="flex:1 1 100%"><summary style="cursor:pointer;font-weight:700;padding:6px 0">数字で入れる(つかんで動かすときは不要)</summary><div class="row">${r.fold.join('')}</div></details>` : '');
+    };
     const dlg = openDialog({
       title: (isNew ? (furn ? '家具の配置' : '設備の配置') : furn ? '家具の編集' : '設備の編集'), anchor, wide: true,
       html: `<div class="row"><label class="f">種類<select name="type">${typeOpts}</select></label><label class="f">サイズ選択<select name="preset"></select></label></div>
@@ -1993,6 +2002,10 @@
             snapElement({ coll: 'fixtures', el: e });
             if (isNew) P().fixtures.push(e);
             commit();
+            if (e.type === 'toilet' && NZ.fixtureOpt(e, 'tank') === 'free') {
+              st.sel = e.id; setTool('select'); renderOverlay();
+              toast('図面のトイレに出た赤い丸(タンク・便器)をつかんで動かします。白い丸は向きです', 7000);
+            }
           },
         },
       ],
