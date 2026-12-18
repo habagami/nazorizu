@@ -85,12 +85,7 @@
         { key: 'tank', label: 'タンクの位置(図面の上・下・左・右で選ぶ)', def: 'back', choices: [['back', '便器の背面側(向きと同じ)'], ['up', '図面の上側'], ['down', '図面の下側'], ['left', '図面の左側'], ['right', '図面の右側'], ['ul', '図面の左上の角(直角三角形)'], ['ur', '図面の右上の角(直角三角形)'], ['dl', '図面の左下の角(直角三角形)'], ['dr', '図面の右下の角(直角三角形)'], ['none', 'なし(タンクレス)'], ['free', '自由(図面上で、つかんで動かす)']] },
         { key: 'tankLen', label: 'タンクの厚み(mm)', def: 220, num: true, when: { tank: ['back', 'up', 'down', 'left', 'right'] } },
         { key: 'triLeg', label: '三角の直角をはさむ辺の長さ(mm)', def: 330, num: true, when: { tank: ['ul', 'ur', 'dl', 'dr'] } },
-        { key: 'tkShape', label: 'タンクの形', def: 'rect', choices: [['rect', '長方形'], ['tri', '直角三角形(直角の頂点が基準点)']], when: { tank: 'free' } },
-        { key: 'tkW', fold: true, label: 'タンクの幅・三角の一辺(mm)', def: 380, num: true, when: { tank: 'free' } },
-        { key: 'tkL', fold: true, label: 'タンクの厚み(mm・三角は不要)', def: 200, num: true, when: { tank: 'free' } },
-        { key: 'tkX', fold: true, label: 'タンクの位置 左右(便器の枠の中心から・右が+)', def: 0, num: true, when: { tank: 'free' } },
-        { key: 'tkY', fold: true, label: 'タンクの位置 上下(便器の枠の中心から・下が+)', def: -265, num: true, when: { tank: 'free' } },
-        { key: 'tkAng', fold: true, label: 'タンクの角度(度・図面で右回り)', def: 0, num: true, when: { tank: 'free' } },
+        { key: 'tkShape', label: 'タンクの はじめの形(OKのあと、四隅を動かして整えます)', def: 'rect', choices: [['rect', '長方形'], ['tri', '直角三角形(右上の角)']], when: { tank: 'free' } },
         { key: 'bwW', fold: true, label: '便器の幅(mm)', def: 360, num: true, when: { tank: 'free' } },
         { key: 'bwL', fold: true, label: '便器の長さ(mm)', def: 480, num: true, when: { tank: 'free' } },
         { key: 'bwX', fold: true, label: '便器の位置 左右(便器の枠の中心から・右が+)', def: 0, num: true, when: { tank: 'free' } },
@@ -294,6 +289,14 @@
   };
 
   NZ.PAPERS = { A4: [297, 210], A3: [420, 297], A2: [594, 420] };
+  // 「自由」のトイレのタンクの形(頂点の並び。便器の枠の中心からのずれ・図面の向き)
+  NZ.toiletTankPts = function (f) {
+    const o = f.opt || {};
+    if (Array.isArray(o.tkPts) && o.tkPts.length >= 3) return o.tkPts;
+    const w2 = (f.w || 400) / 2, d2 = (f.d || 750) / 2;
+    if (NZ.fixtureOpt(f, 'tkShape') === 'tri') return [{ x: w2, y: -d2 }, { x: w2 - 330, y: -d2 }, { x: w2, y: -d2 + 330 }];
+    return [{ x: -190, y: -365 }, { x: 190, y: -365 }, { x: 190, y: -165 }, { x: -190, y: -165 }];
+  };
   NZ.SCALES = [10, 20, 30, 50, 100, 150, 200];
   // 用紙の大きさ(向きを反映): meta.orient が 'portrait' なら縦長
   NZ.paperSize = function (m) {

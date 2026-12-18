@@ -380,10 +380,7 @@
         else if (pos === 'cornerL') tri = [-1, -1];
         if (pos === 'free') {
           const o = (k) => +NZ.fixtureOpt(f, k) || 0, deg = f.rot || 0;
-          const ta = toLoc(o('tkX'), o('tkY')), tw = o('tkW'), tl = o('tkL');
-          let tkS = '';
-          if (tw > 0 && NZ.fixtureOpt(f, 'tkShape') === 'tri') tkS = `<polygon points="0,0 ${r2(tw)},0 0,${r2(tw)}" transform="translate(${r2(ta.x)} ${r2(ta.y)}) rotate(${r2(o('tkAng') - deg)})" class="nz-fx"/>`;
-          else if (tw > 0 && tl > 0) tkS = `<rect x="${r2(-tw / 2)}" y="${r2(-tl / 2)}" width="${r2(tw)}" height="${r2(tl)}" rx="30" transform="translate(${r2(ta.x)} ${r2(ta.y)}) rotate(${r2(o('tkAng') - deg)})" class="nz-fx"/>`;
+          const tkS = `<polygon points="${NZ.toiletTankPts(f).map((q) => { const l = toLoc(q.x, q.y); return r2(l.x) + ',' + r2(l.y); }).join(' ')}" stroke-linejoin="round" class="nz-fx"/>`;
           const ba = toLoc(o('bwX'), o('bwY')), bW = Math.max(50, o('bwW')), bL = Math.max(50, o('bwL'));
           s = tkS + `<g transform="translate(${r2(ba.x)} ${r2(ba.y)}) rotate(${r2(o('bwAng') - deg)})"><ellipse cx="0" cy="0" rx="${r2(bW / 2)}" ry="${r2(bL / 2)}" class="nz-fx"/><ellipse cx="0" cy="${r2(bL * 0.04)}" rx="${r2(bW * 0.31)}" ry="${r2(bL * 0.33)}" class="nz-fx-in"/></g>`;
           break;

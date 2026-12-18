@@ -260,8 +260,8 @@
           s += `<rect x="${r2(b.x0)}" y="${r2(b.y0)}" width="${r2(b.x1 - b.x0)}" height="${r2(b.y1 - b.y0)}" ${sty} stroke-dasharray="${px(6)} ${px(4)}"/>`;
           if (f.coll === 'fixtures') for (const h of toiletHandles(e)) {
             if (h.line) s += `<line x1="${r2(h.line.x)}" y1="${r2(h.line.y)}" x2="${r2(h.x)}" y2="${r2(h.y)}" stroke="#E2552D" stroke-width="${px(1.5)}" stroke-dasharray="${px(4)} ${px(3)}"/>`;
-            s += `<circle cx="${r2(h.x)}" cy="${r2(h.y)}" r="${px(12)}" fill="${h.rot ? '#fff' : '#E2552D'}" stroke="${h.rot ? '#E2552D' : '#fff'}" stroke-width="${px(2.5)}"/>`;
-            s += `<text x="${r2(h.x)}" y="${r2(h.y - 18 / z)}" font-size="${px(11)}" text-anchor="middle" fill="#E2552D">${h.label}</text>`;
+            s += `<circle cx="${r2(h.x)}" cy="${r2(h.y)}" r="${px(h.r)}" fill="${h.fill}" stroke="${h.fill === '#fff' ? '#E2552D' : '#fff'}" stroke-width="${px(2.5)}"/>`;
+            if (h.label) s += `<text x="${r2(h.x)}" y="${r2(h.y - (h.r + 6) / z)}" font-size="${px(11)}" text-anchor="middle" fill="#E2552D" stroke="#fff" stroke-width="${px(3)}" paint-order="stroke">${h.label}</text>`;
           }
           if (f.coll === 'shapes') for (const q of e.pts) s += `<circle cx="${r2(q.x)}" cy="${r2(q.y)}" r="${px(10)}" fill="#fff" stroke="#E2552D" stroke-width="${px(2.5)}"/>`;
           if (f.coll === 'lines' && !e.rect) for (const q of [{ x: e.x1, y: e.y1 }, { x: e.x2, y: e.y2 }]) s += `<circle cx="${r2(q.x)}" cy="${r2(q.y)}" r="${px(11)}" fill="#fff" stroke="#E2552D" stroke-width="${px(2.5)}"/>`;
@@ -661,16 +661,29 @@
   }
 
   // 「自由」にしたトイレの、タンク・便器をつかむ印(図面の座標・図面の向きで動く)
+  function ensureTkPts(e) {
+    e.opt = e.opt || {};
+    if (!Array.isArray(e.opt.tkPts) || e.opt.tkPts.length < 3) e.opt.tkPts = NZ.toiletTankPts(e).map((q) => ({ x: q.x, y: q.y }));
+    return e.opt.tkPts;
+  }
   function toiletHandles(e) {
     if (!e || e.type !== 'toilet' || NZ.fixtureOpt(e, 'tank') !== 'free') return [];
-    const o = (k) => +NZ.fixtureOpt(e, k) || 0, out = [];
-    const mk = (key, label, ang, len) => {
-      const ax = e.x + o(key + 'X'), ay = e.y + o(key + 'Y'), a = (o(key + 'Ang') * Math.PI) / 180;
-      out.push({ part: key, mode: 'move', x: ax, y: ay, label });
-      out.push({ part: key, mode: 'rot', x: ax + Math.cos(a) * len, y: ay + Math.sin(a) * len, line: { x: ax, y: ay }, rot: true, label: label + 'の向き' });
-    };
-    mk('tk', 'タンク', 0, 260);
-    mk('bw', '便器', 0, 300);
+    const o = (k) => +NZ.fixtureOpt(e, k) || 0, out = [], pts = NZ.toiletTankPts(e);
+    const W = (q) => ({ x: e.x + q.x, y: e.y + q.y });
+    // タンク: 四隅(頂点)・辺の中点(新しい頂点を足す)・中央(全体を動かす)・向き(全体を回す)
+    pts.forEach((q, i) => { const w = W(q); out.push({ part: 'tk', mode: 'v', i, x: w.x, y: w.y, r: 12, fill: '#E2552D', pri: 1, label: i === 0 ? 'タンクの角' : '' }); });
+    pts.forEach((q, i) => { const n = pts[(i + 1) % pts.length], w = W({ x: (q.x + n.x) / 2, y: (q.y + n.y) / 2 }); out.push({ part: 'tk', mode: 'add', i, x: w.x, y: w.y, r: 7, fill: '#fff', pri: 4, label: '' }); });
+    const cx = pts.reduce((s0, q) => s0 + q.x, 0) / pts.length, cy = pts.reduce((s0, q) => s0 + q.y, 0) / pts.length;
+    out.push({ part: 'tk', mode: 'move', x: e.x + cx, y: e.y + cy, r: 12, fill: '#1c7c54', pri: 3, label: 'タンク全体' });
+    out.push({ part: 'tk', mode: 'rot', x: e.x + cx + 240, y: e.y + cy, line: { x: e.x + cx, y: e.y + cy }, r: 11, fill: '#fff', pri: 2, label: 'タンクを回す' });
+    // 便器(だ円): 中心(動かす)・幅・長さ・向き
+    const bx = e.x + o('bwX'), by = e.y + o('bwY'), a = (o('bwAng') * Math.PI) / 180, bw = Math.max(50, o('bwW')), bl = Math.max(50, o('bwL'));
+    const ax = (u, v) => ({ x: bx + u * Math.cos(a) - v * Math.sin(a), y: by + u * Math.sin(a) + v * Math.cos(a) });
+    out.push({ part: 'bw', mode: 'move', x: bx, y: by, r: 12, fill: '#1c7c54', pri: 3, label: '便器全体' });
+    const pw = ax(bw / 2, 0), pl = ax(0, bl / 2), pr = ax(0, -bl / 2 - 120);
+    out.push({ part: 'bw', mode: 'w', x: pw.x, y: pw.y, r: 10, fill: '#E2552D', pri: 1, label: '便器の幅' });
+    out.push({ part: 'bw', mode: 'l', x: pl.x, y: pl.y, r: 10, fill: '#E2552D', pri: 1, label: '便器の長さ' });
+    out.push({ part: 'bw', mode: 'rot', x: pr.x, y: pr.y, line: { x: bx, y: by }, r: 11, fill: '#fff', pri: 2, label: '便器を回す' });
     return out;
   }
   function toolDown(p) {
@@ -693,8 +706,15 @@
         const f = findEl(st.sel);
         if (f && f.coll === 'fixtures') {
           const tolT = (lastPointerType === 'touch' ? 34 : 20) / z;
-          const hs = toiletHandles(f.el);
-          const h = hs.filter((q) => q.rot).concat(hs.filter((q) => !q.rot)).find((q) => Math.hypot(p.x - q.x, p.y - q.y) < tolT);
+          const hs = toiletHandles(f.el).sort((u, v) => u.pri - v.pri);
+          let h = hs.find((q) => Math.hypot(p.x - q.x, p.y - q.y) < tolT * (q.r / 12));
+          if (h && h.mode === 'add') { // 辺の中点: 新しい頂点を足して、そのまま動かす
+            const pts = ensureTkPts(f.el);
+            pts.splice(h.i + 1, 0, { x: Math.round(p.x - f.el.x), y: Math.round(p.y - f.el.y) });
+            h = { part: 'tk', mode: 'v', i: h.i + 1 };
+          }
+          if (h && h.part === 'tk' && h.mode === 'move') { const pts0 = ensureTkPts(f.el); h = Object.assign({}, h, { orig: pts0.map((q) => ({ x: q.x, y: q.y })), start: p }); }
+          if (h && h.part === 'tk' && h.mode === 'rot') { const pts0 = ensureTkPts(f.el), c0 = { x: f.el.x + pts0.reduce((s0, q) => s0 + q.x, 0) / pts0.length, y: f.el.y + pts0.reduce((s0, q) => s0 + q.y, 0) / pts0.length }; h = Object.assign({}, h, { orig: pts0.map((q) => ({ x: q.x, y: q.y })), c0, a0: Math.atan2(p.y - c0.y, p.x - c0.x) }); }
           if (h) { action.drag = { kind: 'tpart', el: f.el, h }; action.hit = f.el.id; return; }
         }
         if (f && f.coll === 'shapes') {
@@ -853,17 +873,36 @@
     if (t === 'select' && action.drag && action.moved) {
       const d = action.drag;
       if (d.kind === 'tpart') {
-        const e = d.el, k = d.h.part;
+        const e = d.el, k = d.h.part, hm = d.h.mode;
         e.opt = e.opt || {};
-        if (d.h.mode === 'move') {
-          const sp = snapPoint(p) || p;
-          e.opt[k + 'X'] = Math.round(sp.x - e.x); e.opt[k + 'Y'] = Math.round(sp.y - e.y);
+        const num0 = (kk) => +NZ.fixtureOpt(e, kk) || 0;
+        if (k === 'tk') {
+          const pts = ensureTkPts(e);
+          if (hm === 'v') {
+            const sp = snapPoint(p) || p;
+            pts[d.h.i] = { x: Math.round(sp.x - e.x), y: Math.round(sp.y - e.y) };
+          } else if (hm === 'move') {
+            const dx = p.x - d.h.start.x, dy = p.y - d.h.start.y;
+            d.h.orig.forEach((q, i) => { pts[i] = { x: Math.round(q.x + dx), y: Math.round(q.y + dy) }; });
+          } else if (hm === 'rot') {
+            let da = Math.atan2(p.y - d.h.c0.y, p.x - d.h.c0.x) - d.h.a0;
+            const dg = (da * 180) / Math.PI, nr = Math.round(dg / 15) * 15;
+            if (Math.abs(dg - nr) < 2.5) da = (nr * Math.PI) / 180;
+            const cx = d.h.c0.x - e.x, cy = d.h.c0.y - e.y;
+            d.h.orig.forEach((q, i) => { const ux = q.x - cx, uy = q.y - cy; pts[i] = { x: Math.round(cx + ux * Math.cos(da) - uy * Math.sin(da)), y: Math.round(cy + ux * Math.sin(da) + uy * Math.cos(da)) }; });
+          }
         } else {
-          const ax = e.x + (+NZ.fixtureOpt(e, k + 'X') || 0), ay = e.y + (+NZ.fixtureOpt(e, k + 'Y') || 0);
-          let ang = (Math.atan2(p.y - ay, p.x - ax) * 180) / Math.PI;
-          const nr = Math.round(ang / 45) * 45;
-          if (Math.abs(ang - nr) < 4) ang = nr;
-          e.opt[k + 'Ang'] = Math.round(ang * 10) / 10;
+          const bx = e.x + num0('bwX'), by = e.y + num0('bwY'), a = (num0('bwAng') * Math.PI) / 180;
+          if (hm === 'move') { const sp = snapPoint(p) || p; e.opt.bwX = Math.round(sp.x - e.x); e.opt.bwY = Math.round(sp.y - e.y); }
+          else if (hm === 'w') e.opt.bwW = Math.max(60, Math.round(2 * ((p.x - bx) * Math.cos(a) + (p.y - by) * Math.sin(a))));
+          else if (hm === 'l') e.opt.bwL = Math.max(60, Math.round(2 * (-(p.x - bx) * Math.sin(a) + (p.y - by) * Math.cos(a))));
+          else if (hm === 'rot') {
+            let ang = (Math.atan2(p.y - by, p.x - bx) * 180) / Math.PI + 90;
+            ang = ((ang % 360) + 360) % 360;
+            const nr = Math.round(ang / 15) * 15;
+            if (Math.abs(ang - nr) < 2.5) ang = nr % 360;
+            e.opt.bwAng = Math.round(ang * 10) / 10;
+          }
         }
         st.temp = null;
       } else if (d.kind === 'vpt') {
@@ -1022,6 +1061,11 @@
     if (t === 'select') {
       if (a.drag && a.drag.kind === 'pan' && a.moved) return;
       if (a.drag && a.drag.kind === 'vpt' && !a.moved) { cornerDialog(a.drag.el, a.drag.i, e); return; }
+      if (a.drag && a.drag.kind === 'tpart' && a.drag.h.part === 'tk' && a.drag.h.mode === 'v' && !a.moved) {
+        const key = a.drag.el.id + ':' + a.drag.h.i, now = Date.now(), pts = ensureTkPts(a.drag.el);
+        if (st.lastV && st.lastV.key === key && now - st.lastV.t < 600 && pts.length > 3) { pts.splice(a.drag.h.i, 1); st.lastV = null; commit(); toast('タンクの角を1つ消しました'); return; }
+        st.lastV = { key, t: now };
+      }
       if (a.drag && a.drag.kind !== 'pan' && a.moved) {
         if (a.drag.kind === 'end' && st.temp && st.temp.snap) delete a.drag.w['free' + a.drag.which];
         st.temp = null; // 吸着の印を消す
@@ -1613,7 +1657,7 @@
       const cx = cvs.getContext('2d', { willReadFrequently: true });
       cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H); cx.drawImage(img, 0, 0, W, H);
       const dta = cx.getImageData(0, 0, W, H).data, gray = new Uint8Array(W * H);
-      for (let i = 0; i < W * H; i++) gray[i] = Math.round(0.299 * dta[i * 4] + 0.587 * dta[i * 4 + 1] + 0.114 * dta[i * 4 + 2]);
+      for (let i = 0; i < W * H; i++) gray[i] = Math.max(dta[i * 4], dta[i * 4 + 1], dta[i * 4 + 2]);
       c = st.traceCache = { src: u.src, W, H, gray };
     }
     const { W, H, gray } = c;
@@ -1973,7 +2017,7 @@
       const r = optRows(type, cur);
       const free = (NZ.FIXTURE_TYPES[type].opts || []).some((o) => o.fold) && r.fold.length;
       return r.main.join('')
-        + (free ? `<div class="note" style="flex:1 1 100%">「OK」を押すと、図面のトイレに赤い丸(タンク・便器)が出ます。丸をつかんで動かすと、下図に重ねて合わせられます。白い丸は向きを回します。</div>
+        + (free ? `<div class="note" style="flex:1 1 100%">「OK」を押すと、図面のトイレに赤い丸(タンク・便器)が出ます。タンクの角(赤い丸)を1つずつつかんで、下図の形に合わせます。辺の白い小さな丸をつかむと角が増え、角を2回タップすると消せます。緑の丸でタンク・便器の全体を動かし、白い大きな丸で回します。</div>
         <details style="flex:1 1 100%"><summary style="cursor:pointer;font-weight:700;padding:6px 0">数字で入れる(つかんで動かすときは不要)</summary><div class="row">${r.fold.join('')}</div></details>` : '');
     };
     const dlg = openDialog({
@@ -2004,7 +2048,7 @@
             commit();
             if (e.type === 'toilet' && NZ.fixtureOpt(e, 'tank') === 'free') {
               st.sel = e.id; setTool('select'); renderOverlay();
-              toast('図面のトイレに出た赤い丸(タンク・便器)をつかんで動かします。白い丸は向きです', 7000);
+              toast('タンクの角(赤い丸)を、下図の形に合わせて1つずつ動かします', 7000);
             }
           },
         },

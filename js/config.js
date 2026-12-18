@@ -7,7 +7,7 @@
   NZ.EDITION = {
     name: 'beta',
     label: 'β版',
-    version: '57', // ≡ の上に表示する版。sw.js の CACHE の番号と同じにする
+    version: '58', // ≡ の上に表示する版。sw.js の CACHE の番号と同じにする
     aiEnabled: false,
     persEnabled: true,
   };
