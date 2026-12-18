@@ -366,16 +366,29 @@
       }
       case 'toilet': {
         // タンクの位置(奥・左・右・手前・なし)で、便器の形を組み立てる
-        const pos = NZ.fixtureOpt(f, 'tank'), tl0 = +NZ.fixtureOpt(f, 'tankLen') || 220;
+        let pos = NZ.fixtureOpt(f, 'tank');
+        const tl0 = +NZ.fixtureOpt(f, 'tankLen') || 220;
+        // 位置は「図面の上・下・左・右」で指定する。便器の向き(回転)を打ち消して、便器の中の向きに直す
+        const rot = ((f.rot || 0) * Math.PI) / 180, co = Math.cos(rot), si = Math.sin(rot);
+        const toLoc = (dx, dy) => ({ x: dx * co + dy * si, y: -dx * si + dy * co });
+        const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+        const CORN = { ul: [-1, -1], ur: [1, -1], dl: [-1, 1], dr: [1, 1] };
+        let tri = null;
+        if (DIRS[pos]) { const l = toLoc(...DIRS[pos]); pos = Math.abs(l.y) >= Math.abs(l.x) ? (l.y < 0 ? 'back' : 'front') : (l.x < 0 ? 'left' : 'right'); }
+        else if (CORN[pos]) { const l = toLoc(...CORN[pos]); tri = [l.x < 0 ? -1 : 1, l.y < 0 ? -1 : 1]; }
+        else if (pos === 'cornerR') tri = [1, -1];
+        else if (pos === 'cornerL') tri = [-1, -1];
         if (pos === 'free') {
-          const o = (k) => +NZ.fixtureOpt(f, k) || 0;
-          const tW = o('tankW'), tL = o('tankL'), tX = o('tankX'), tY = y0 + o('tankY'), ang = o('tankAng');
-          const bW = Math.max(50, o('bowlW')), bL = Math.max(50, o('bowlL')), bX = o('bowlX'), bY = y0 + o('bowlY');
-          s = (tW > 0 && tL > 0 ? `<rect x="${r2(tX - tW / 2)}" y="${r2(tY - tL / 2)}" width="${r2(tW)}" height="${r2(tL)}" rx="30" transform="rotate(${r2(ang)} ${r2(tX)} ${r2(tY)})" class="nz-fx"/>` : '')
-            + `<ellipse cx="${r2(bX)}" cy="${r2(bY)}" rx="${r2(bW / 2)}" ry="${r2(bL / 2)}" class="nz-fx"/><ellipse cx="${r2(bX)}" cy="${r2(bY + bL * 0.04)}" rx="${r2(bW * 0.31)}" ry="${r2(bL * 0.33)}" class="nz-fx-in"/>`;
+          const o = (k) => +NZ.fixtureOpt(f, k) || 0, deg = f.rot || 0;
+          const ta = toLoc(o('tkX'), o('tkY')), tw = o('tkW'), tl = o('tkL');
+          let tkS = '';
+          if (tw > 0 && NZ.fixtureOpt(f, 'tkShape') === 'tri') tkS = `<polygon points="0,0 ${r2(tw)},0 0,${r2(tw)}" transform="translate(${r2(ta.x)} ${r2(ta.y)}) rotate(${r2(o('tkAng') - deg)})" class="nz-fx"/>`;
+          else if (tw > 0 && tl > 0) tkS = `<rect x="${r2(-tw / 2)}" y="${r2(-tl / 2)}" width="${r2(tw)}" height="${r2(tl)}" rx="30" transform="translate(${r2(ta.x)} ${r2(ta.y)}) rotate(${r2(o('tkAng') - deg)})" class="nz-fx"/>`;
+          const ba = toLoc(o('bwX'), o('bwY')), bW = Math.max(50, o('bwW')), bL = Math.max(50, o('bwL'));
+          s = tkS + `<g transform="translate(${r2(ba.x)} ${r2(ba.y)}) rotate(${r2(o('bwAng') - deg)})"><ellipse cx="0" cy="0" rx="${r2(bW / 2)}" ry="${r2(bL / 2)}" class="nz-fx"/><ellipse cx="0" cy="${r2(bL * 0.04)}" rx="${r2(bW * 0.31)}" ry="${r2(bL * 0.33)}" class="nz-fx-in"/></g>`;
           break;
         }
-        const side = pos === 'left' || pos === 'right', corner = pos === 'cornerR' || pos === 'cornerL';
+        const side = pos === 'left' || pos === 'right', corner = !!tri;
         const tank = pos === 'none' || corner ? 0 : Math.min(tl0, (side ? w : d) * 0.45);
         // 便器を置く範囲(タンクを除いた残り)
         let bx0 = x0, by0 = y0, bw = w, bh = d, tk = '';
@@ -384,11 +397,11 @@
         else if (pos === 'left') { bx0 += tank; bw -= tank; tk = rect(x0, y0, tank, d, 'nz-fx', 30); }
         else if (pos === 'right') { bw -= tank; tk = rect(x0 + w - tank, y0, tank, d, 'nz-fx', 30); }
         if (corner) {
-          // 奥の角に斜めに置いたタンク(長い辺を45°に向ける)
-          const sg = pos === 'cornerR' ? 1 : -1, tw = Math.min(w * 0.78, 340), th = Math.min(tl0 * 0.75, tw * 0.48);
-          const kk = ((tw + th) / 2) * 0.7071, ccx = sg * (w / 2 - kk), ccy = y0 + kk;
-          tk = `<rect x="${r2(ccx - tw / 2)}" y="${r2(ccy - th / 2)}" width="${r2(tw)}" height="${r2(th)}" rx="30" transform="rotate(${sg * 45} ${r2(ccx)} ${r2(ccy)})" class="nz-fx"/>`;
-          by0 += d * 0.12; bh -= d * 0.12; bx0 += sg > 0 ? 0 : w * 0.08; bw -= w * 0.08;
+          // 部屋の角に置いたタンク: 直角二等辺三角形(直角の頂点が角)
+          const L = +NZ.fixtureOpt(f, 'triLeg') || 330, vx = (tri[0] * w) / 2, vy = (tri[1] * d) / 2;
+          tk = `<polygon points="${r2(vx)},${r2(vy)} ${r2(vx - tri[0] * L)},${r2(vy)} ${r2(vx)},${r2(vy - tri[1] * L)}" class="nz-fx"/>`;
+          const sh0 = d * 0.14;
+          if (tri[1] < 0) { by0 += sh0; bh -= sh0; } else bh -= sh0;
         }
         const bcx = bx0 + bw / 2, bcy = by0 + bh / 2;
         s = tk + `<ellipse cx="${r2(bcx)}" cy="${r2(bcy)}" rx="${r2(bw * 0.45)}" ry="${r2(bh * 0.5)}" class="nz-fx"/>`;
