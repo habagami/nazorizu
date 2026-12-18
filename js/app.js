@@ -88,7 +88,7 @@
   }
 
   // ---------- 要素検索 ----------
-  const COLLS = ['walls', 'columns', 'fixtures', 'labels', 'photos', 'dims', 'lines', 'zones', 'floors'];
+  const COLLS = ['walls', 'columns', 'fixtures', 'labels', 'photos', 'dims', 'lines', 'shapes', 'zones', 'floors'];
   function findEl(id) {
     for (const c of COLLS) {
       const el = P()[c].find((e) => e.id === id);
@@ -258,6 +258,7 @@
         } else {
           const b = elBBox(f);
           s += `<rect x="${r2(b.x0)}" y="${r2(b.y0)}" width="${r2(b.x1 - b.x0)}" height="${r2(b.y1 - b.y0)}" ${sty} stroke-dasharray="${px(6)} ${px(4)}"/>`;
+          if (f.coll === 'shapes') for (const q of e.pts) s += `<circle cx="${r2(q.x)}" cy="${r2(q.y)}" r="${px(10)}" fill="#fff" stroke="#E2552D" stroke-width="${px(2.5)}"/>`;
           if (f.coll === 'lines' && !e.rect) for (const q of [{ x: e.x1, y: e.y1 }, { x: e.x2, y: e.y2 }]) s += `<circle cx="${r2(q.x)}" cy="${r2(q.y)}" r="${px(11)}" fill="#fff" stroke="#E2552D" stroke-width="${px(2.5)}"/>`;
           if (f.coll === 'floors' || f.coll === 'zones' || (f.coll === 'lines' && e.rect)) {
             for (const h of rectHandles(e)) s += `<circle cx="${r2(h.x)}" cy="${r2(h.y)}" r="${px(h.k.length === 2 ? 11 : 9)}" fill="#fff" stroke="#E2552D" stroke-width="${px(2.5)}"/>`;
@@ -290,6 +291,7 @@
       }
       case 'photos': { const r = NZ.PHOTO_R * st.S; return { x0: e.x - r, y0: e.y - r, x1: e.x + r, y1: e.y + r }; }
       case 'labels': { const fs = (e.size || 3.5) * st.S, w = Math.max(2, e.text.length) * fs * 0.55; return { x0: e.x - w, y0: e.y - fs, x1: e.x + w, y1: e.y + (e.sub ? fs * 1.2 : fs * 0.3) }; }
+      case 'shapes': { const xs = e.pts.map((q) => q.x), ys = e.pts.map((q) => q.y); return { x0: Math.min(...xs) - 40, y0: Math.min(...ys) - 40, x1: Math.max(...xs) + 40, y1: Math.max(...ys) + 40 }; }
       case 'lines': return e.rect ? { x0: e.x - 30, y0: e.y - 30, x1: e.x + e.w + 30, y1: e.y + e.h + 30 } : { x0: Math.min(e.x1, e.x2) - 40, y0: Math.min(e.y1, e.y2) - 40, x1: Math.max(e.x1, e.x2) + 40, y1: Math.max(e.y1, e.y2) + 40 };
       case 'dims': return { x0: Math.min(e.x1, e.x2) - 50, y0: Math.min(e.y1, e.y2) - 50, x1: Math.max(e.x1, e.x2) + 50, y1: Math.max(e.y1, e.y2) + 50 };
       case 'zones':
@@ -315,6 +317,15 @@
     const pr = P();
     if ($('#lay-photos').checked) for (const ph of [...(pr.photos || [])].reverse()) if (Math.hypot(p.x - ph.x, p.y - ph.y) <= NZ.PHOTO_R * st.S + tol) return ph.id;
     for (const l of [...pr.labels].reverse()) { const b = elBBox({ coll: 'labels', el: l }); if (p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1) return l.id; }
+    for (const sh of [...(pr.shapes || [])].reverse()) {
+      const q = sh.pts, n = sh.closed ? q.length : q.length - 1;
+      for (let i = 0; i < n; i++) if (distToSeg(p, q[i], q[(i + 1) % q.length]) < tol) return sh.id;
+      if (sh.closed && sh.fill && sh.fill !== 'none') { // 塗りのある形は中をタップしても選べる
+        let inside = false;
+        for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i].y > p.y) !== (q[j].y > p.y) && p.x < ((q[j].x - q[i].x) * (p.y - q[i].y)) / (q[j].y - q[i].y) + q[i].x) inside = !inside;
+        if (inside) return sh.id;
+      }
+    }
     for (const l of [...(pr.lines || [])].reverse()) {
       if (l.rect) {
         const q = [{ x: l.x, y: l.y }, { x: l.x + l.w, y: l.y }, { x: l.x + l.w, y: l.y + l.h }, { x: l.x, y: l.y + l.h }];
@@ -619,6 +630,7 @@
     floor: '床の範囲を指で囲む',
     dim: '測った2点の間をなぞる',
     line: '点線・破線を引く所を、端から端までなぞる(例: 上にある棚の線)',
+    shape: '自由に図形を描く: 形をなぞる(丸・曲がった線・L字など)。描いたあと点を引いて整えられる',
     linebox: '点線の枠(上にある棚・吊戸棚など)を、対角に囲む',
     text: '部屋名を入れる所をタップ',
     photo: '写真を撮った所をタップ',
@@ -660,6 +672,11 @@
       }
       if (st.sel) {
         const f = findEl(st.sel);
+        if (f && f.coll === 'shapes') {
+          const tolE = (lastPointerType === 'touch' ? 30 : 18) / z;
+          const i = f.el.pts.findIndex((q) => Math.hypot(p.x - q.x, p.y - q.y) < tolE);
+          if (i >= 0) { action.drag = { kind: 'vpt', i, el: f.el }; action.hit = f.el.id; return; }
+        }
         if (f && f.coll === 'lines' && !f.el.rect) {
           const tolE = (lastPointerType === 'touch' ? 30 : 18) / z;
           for (const k of [1, 2]) if (Math.hypot(p.x - f.el['x' + k], p.y - f.el['y' + k]) < tolE) { action.drag = { kind: 'lend', which: k, el: f.el }; action.hit = f.el.id; return; }
@@ -679,7 +696,7 @@
         action.drag = { kind: 'move', f, orig: JSON.parse(JSON.stringify(f.el)), attached: f.coll === 'walls' ? attachedEnds(f.el) : [], walls: f.coll === 'walls' ? wallCoords() : null };
       } else action.drag = { kind: 'pan', cx: view().cx, cy: view().cy };
       action.hit = id;
-    } else if (t === 'wall' || t === 'dim' || t === 'calib' || t === 'line') {
+    } else if (t === 'wall' || t === 'dim' || t === 'calib' || t === 'line' || t === 'shape') {
       st.temp = { pts: [p] };
     } else if (t === 'zone' || t === 'floor' || t === 'balcony' || t === 'linebox') {
       st.temp = { rect: { a: snapPoint(p) || p, b: p } };
@@ -810,7 +827,12 @@
     }
     if (t === 'select' && action.drag && action.moved) {
       const d = action.drag;
-      if (d.kind === 'lend') {
+      if (d.kind === 'vpt') {
+        const sp = snapPoint(p);
+        const np = sp || p;
+        d.el.pts[d.i] = { x: np.x, y: np.y };
+        st.temp = { snap: sp };
+      } else if (d.kind === 'lend') {
         // 点線・実線の端を引く: 近くの壁の角に吸着し、まっすぐ(縦・横)にそろえる
         const e = d.el, o = d.which === 1 ? { x: e.x2, y: e.y2 } : { x: e.x1, y: e.y1 };
         const sp = snapPoint(p);
@@ -902,6 +924,8 @@
             }
           }
           e.x1 = o.x1 + ddx; e.y1 = o.y1 + ddy; e.x2 = o.x2 + ddx; e.y2 = o.y2 + ddy;
+        } else if (o.pts) {
+          e.pts = o.pts.map((q) => ({ x: q.x + dx, y: q.y + dy }));
         } else {
           e.x = o.x + dx; e.y = o.y + dy;
           if (snapElement(d.f)) snapped = { x: e.x, y: e.y };
@@ -911,7 +935,7 @@
       }
       $('#g-model').innerHTML = NZ.svgDefs(st.S, 'ed') + NZ.renderModel(P(), st.S, { prefix: 'ed', zones: $('#lay-zones').checked, grid: $('#lay-grid').checked, dims: $('#lay-dims').checked, photos: $('#lay-photos').checked });
       renderOverlay();
-    } else if (t === 'wall' || t === 'dim' || t === 'calib' || t === 'line') {
+    } else if (t === 'wall' || t === 'dim' || t === 'calib' || t === 'line' || t === 'shape') {
       st.temp.pts.push(p);
       const a = st.temp.pts[0];
       st.temp.label = { x: p.x, y: p.y - 30 / view().zoom, text: `≈${Math.round(Math.hypot(p.x - a.x, p.y - a.y))}` };
@@ -987,6 +1011,13 @@
     if (t === 'line') {
       if (scrLen < 14) { st.temp = null; renderOverlay(); return; }
       handleLineStroke(a.pts, e);
+      return;
+    }
+    if (t === 'shape') {
+      // 丸のように、書き始めと書き終わりが近い形もあるので、なぞった道のりの長さで見る
+      const pathLen = a.pts.reduce((sum, q, i) => (i ? sum + Math.hypot(q.x - a.pts[i - 1].x, q.y - a.pts[i - 1].y) : 0), 0) * view().zoom;
+      if (pathLen < 20) { st.temp = null; renderOverlay(); return; }
+      handleShapeStroke(a.pts, e);
       return;
     }
     if (t === 'calib') {
@@ -1523,6 +1554,60 @@
     focusFirst(dlg.dlg);
   }
 
+  // ---------- 自由図形(なぞった形を、折れ線・閉じた形・曲線にする) ----------
+  // 線の点を間引く(Douglas-Peucker)
+  function simplifyPts(pts, tol) {
+    if (pts.length < 3) return pts.slice();
+    const keep = new Array(pts.length).fill(false);
+    keep[0] = keep[pts.length - 1] = true;
+    const rec = (a, b) => {
+      let mx = 0, mi = -1;
+      for (let i = a + 1; i < b; i++) { const dd = distToSeg(pts[i], pts[a], pts[b]); if (dd > mx) { mx = dd; mi = i; } }
+      if (mi >= 0 && mx > tol) { keep[mi] = true; rec(a, mi); rec(mi, b); }
+    };
+    rec(0, pts.length - 1);
+    return pts.filter((_, i) => keep[i]);
+  }
+  function handleShapeStroke(pts, e) {
+    const z = view().zoom;
+    let q = simplifyPts(pts.map((s) => ({ x: s.x, y: s.y })), 12 / z);
+    const L = Math.hypot(q[q.length - 1].x - q[0].x, q[q.length - 1].y - q[0].y);
+    const closed = q.length > 3 && L < 40 / z;
+    if (closed) q = q.slice(0, -1);
+    // 壁の角・面に近い点は吸着させる
+    q = q.map((s) => { const sp = snapPoint(s); return sp ? { x: sp.x, y: sp.y } : { x: Math.round(s.x), y: Math.round(s.y) }; });
+    st.temp = null; renderOverlay();
+    shapeDialog(null, { pts: q, closed }, e);
+  }
+  function shapeDialog(sh, init, anchor) {
+    const isNew = !sh;
+    const e = sh || Object.assign({ id: NZ.uid(), style: st.last.shapeStyle || 'solid', weight: st.last.shapeWeight || 2, fill: st.last.shapeFill || 'none', smooth: false, closed: false }, init);
+    const opt = (map, cur) => Object.entries(map).map(([k, v]) => `<option value="${k}" ${String(k) === String(cur) ? 'selected' : ''}>${v}</option>`).join('');
+    const dlg = openDialog({
+      title: isNew ? '自由図形' : '自由図形の編集', anchor,
+      html: `<div class="row"><label class="f">線の種類<select name="style">${opt(NZ.LINE_STYLES, e.style)}</select></label><label class="f">太さ<select name="weight">${opt(NZ.LINE_WEIGHTS, e.weight)}</select></label></div>
+        <div class="row"><label class="f">中の塗り<select name="fill">${opt({ none: 'なし', white: '白', grey: 'うすいグレー' }, e.fill || 'none')}</select></label></div>
+        <label class="chk"><input type="checkbox" name="closed" ${e.closed ? 'checked' : ''}>端をつないで、閉じた形にする</label>
+        <label class="chk"><input type="checkbox" name="smooth" ${e.smooth ? 'checked' : ''}>角をなめらかな曲線にする(丸い形・湯船など)</label>
+        <div class="note">描いたあと、選ぶと現れる丸い点を引いて形を整えられます。寸法は「寸法」ツールで入れてください。</div>`,
+      buttons: [
+        ...(isNew ? [] : [{ label: '消す', cls: 'danger', onClick: () => { removeEl(e.id); st.sel = null; commit(); } }]),
+        { label: 'キャンセル', onClick: () => { st.temp = null; renderOverlay(); } },
+        {
+          label: 'OK', cls: 'primary', onClick: (d) => {
+            const g = (n) => d.querySelector(`[name=${n}]`);
+            Object.assign(e, { style: g('style').value, weight: +g('weight').value || 2, fill: g('fill').value, closed: g('closed').checked, smooth: g('smooth').checked });
+            st.last.shapeStyle = e.style; st.last.shapeWeight = e.weight; st.last.shapeFill = e.fill;
+            if (isNew) P().shapes.push(e);
+            st.temp = null;
+            commit();
+          },
+        },
+      ],
+    });
+    focusFirst(dlg.dlg);
+  }
+
   // ---------- 点線・破線・実線(上にある棚、見えない所の線など) ----------
   function handleLineStroke(pts, e) {
     const fit = fitStroke(pts);
@@ -1667,6 +1752,7 @@
     for (const l of p.labels) { l.x = sx(l.x); l.y = sy(l.y); }
     for (const ph of p.photos || []) { ph.x = sx(ph.x); ph.y = sy(ph.y); }
     for (const d of p.dims) { d.x1 = sx(d.x1); d.y1 = sy(d.y1); d.x2 = sx(d.x2); d.y2 = sy(d.y2); }
+    for (const sh of p.shapes || []) sh.pts = sh.pts.map((q) => ({ x: sx(q.x), y: sy(q.y) }));
     for (const l of p.lines || []) { if (l.rect) { l.x = sx(l.x); l.y = sy(l.y); l.w *= kx; l.h *= ky; } else { l.x1 = sx(l.x1); l.y1 = sy(l.y1); l.x2 = sx(l.x2); l.y2 = sy(l.y2); } }
     for (const z of [...p.zones, ...p.floors]) { z.x = sx(z.x); z.y = sy(z.y); z.w *= kx; z.h *= ky; }
     p.grid.xs = p.grid.xs.map(sx); p.grid.ys = p.grid.ys.map(sy);
@@ -1948,12 +2034,13 @@
     else if (f.coll === 'photos') photoDialog(e);
     else if (f.coll === 'dims') dimDialog(e);
     else if (f.coll === 'lines') lineDialog(e);
+    else if (f.coll === 'shapes') shapeDialog(e);
     else if (f.coll === 'zones') zoneDialog(e);
     else if (f.coll === 'floors') (e.type === 'balcony' ? balconyDialog : floorDialog)(e);
   }
 
   // ---------- 選択バー ----------
-  const COLL_LABEL = { walls: '壁', columns: '柱', fixtures: '設備・家具', labels: '文字', photos: '写真', dims: '寸法', lines: '線', zones: '範囲', floors: '床' };
+  const COLL_LABEL = { walls: '壁', columns: '柱', fixtures: '設備・家具', labels: '文字', photos: '写真', dims: '寸法', lines: '線', shapes: '図形', zones: '範囲', floors: '床' };
   function renderSelbar() {
     const bar = $('#selbar');
     if (st.multi && st.mode === 'draw') {
@@ -1971,6 +2058,7 @@
     let title = COLL_LABEL[f.coll];
     if (f.coll === 'walls') title = `${(NZ.WALL_KINDS[e.kind] || {}).label || '壁'} ${Math.round(NZ.wallFrame(e).L)}mm`;
     if (f.coll === 'fixtures') title = `${(NZ.FIXTURE_TYPES[e.type] || {}).label} ${Math.round(e.w)}×${Math.round(e.d)}`;
+    if (f.coll === 'shapes') title = `自由図形(点${e.pts.length})`;
     if (f.coll === 'lines') title = (NZ.LINE_STYLES[e.style] || '線') + (e.rect ? `の枠 ${Math.round(e.w)}×${Math.round(e.h)}` : ` ${Math.round(Math.hypot(e.x2 - e.x1, e.y2 - e.y1))}mm`);
     if (f.coll === 'floors') title = e.type === 'balcony' ? `バルコニー ${Math.round(e.w)}×${Math.round(e.h)}` : `床: ${(NZ.FLOOR_TYPES[e.type] || {}).label}`;
     const btns = [['edit', '編集']];
@@ -1986,7 +2074,7 @@
       const op = fullOpening(e);
       if (op) title = `${op} ${Math.round(e.innerMode ? e.inner : NZ.wallFrame(e).L)}mm`;
     }
-    if (['fixtures', 'columns', 'walls', 'labels', 'floors', 'lines'].includes(f.coll)) btns.push(['dup', '複製']);
+    if (['fixtures', 'columns', 'walls', 'labels', 'floors', 'lines', 'shapes'].includes(f.coll)) btns.push(['dup', '複製']);
     btns.push(['del', '消す']);
     bar.innerHTML = `<span class="sel-title">${esc(title)}${e.detected ? '(未確定)' : ''}</span>` + btns.map(([k, l]) => `<button data-sa="${k}" class="${k === 'del' ? 'danger' : ''}">${l}</button>`).join('');
     bar.classList.remove('hidden');
@@ -2035,7 +2123,7 @@
       const c = JSON.parse(JSON.stringify(e));
       c.id = NZ.uid();
       const dd = 300;
-      if ('x1' in c) { c.x1 += dd; c.y1 += dd; c.x2 += dd; c.y2 += dd; } else { c.x += dd; c.y += dd; }
+      if (c.pts) c.pts = c.pts.map((q) => ({ x: q.x + dd, y: q.y + dd })); else if ('x1' in c) { c.x1 += dd; c.y1 += dd; c.x2 += dd; c.y2 += dd; } else { c.x += dd; c.y += dd; }
       P()[f.coll].push(c);
       st.sel = c.id;
       commit();
@@ -3146,7 +3234,7 @@
   // ---------- はじめての図面 ----------
   function updateWelcome() {
     const pr = P(), u = pr.underlay;
-    const empty = !['walls', 'columns', 'fixtures', 'labels', 'dims', 'lines', 'floors', 'zones', 'photos'].some((c) => (pr[c] || []).length) && !(u && u.src);
+    const empty = !['walls', 'columns', 'fixtures', 'labels', 'dims', 'lines', 'shapes', 'floors', 'zones', 'photos'].some((c) => (pr[c] || []).length) && !(u && u.src);
     const show = empty && !st.welcomeOff && st.view === 'plan' && st.mode === 'draw';
     $('#welcome').classList.toggle('hidden', !show);
     $('#hint').style.visibility = show ? 'hidden' : '';

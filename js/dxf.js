@@ -59,7 +59,7 @@
       if (f) return NZ.fixtureCat(f.type) === 'loose' ? '家具' : '設備';
       if (own('labels')) return '文字';
       if (own('dims')) return '寸法';
-      if (own('lines')) return '補助線';
+      if (own('lines') || own('shapes')) return '補助線';
       if (own('zones')) return '水回り';
       if (own('floors')) return '床';
       if (own('photos')) return '写真';

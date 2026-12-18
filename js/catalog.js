@@ -82,7 +82,7 @@
         { name: 'タンクレス', w: 400, d: 700, h: 550, opt: { tank: 'none' } },
       ],
       opts: [
-        { key: 'tank', label: 'タンクの位置', def: 'back', choices: [['back', '奥(壁側)'], ['left', '左側'], ['right', '右側'], ['front', '手前'], ['none', 'なし(タンクレス)']] },
+        { key: 'tank', label: 'タンクの位置', def: 'back', choices: [['back', '奥(壁側)'], ['cornerR', '奥の右の角(斜め)'], ['cornerL', '奥の左の角(斜め)'], ['left', '左側'], ['right', '右側'], ['front', '手前'], ['none', 'なし(タンクレス)']] },
         { key: 'tankLen', label: 'タンクの大きさ(mm)', def: 220, num: true },
       ],
     },
