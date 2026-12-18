@@ -79,7 +79,11 @@
       label: 'トイレ',
       presets: [
         { name: 'タンク付', w: 400, d: 750, h: 800 },
-        { name: 'タンクレス', w: 400, d: 700, h: 550 },
+        { name: 'タンクレス', w: 400, d: 700, h: 550, opt: { tank: 'none' } },
+      ],
+      opts: [
+        { key: 'tank', label: 'タンクの位置', def: 'back', choices: [['back', '奥(壁側)'], ['left', '左側'], ['right', '右側'], ['front', '手前'], ['none', 'なし(タンクレス)']] },
+        { key: 'tankLen', label: 'タンクの大きさ(mm)', def: 220, num: true },
       ],
     },
     vanity: {
@@ -97,6 +101,47 @@
         { name: '740×640', w: 740, d: 640, h: 100 },
         { name: '800×640', w: 800, d: 640, h: 100 },
       ],
+    },
+    // ---- 部品: 定番のユニットではなく、1つずつ寸法を入れて組み合わせる(旧式の台所・浴室・トイレなど) ----
+    sink: {
+      label: 'シンク(流し)', grp: 'part',
+      presets: [
+        { name: 'W1200 D550', w: 1200, d: 550, h: 850 }, { name: 'W900 D550', w: 900, d: 550, h: 850 },
+        { name: 'W750 D550', w: 750, d: 550, h: 850 }, { name: 'W600 D500', w: 600, d: 500, h: 850 },
+      ],
+      opts: [
+        { key: 'bowls', label: 'ボウルの数', def: 1, choices: [[1, '1つ'], [2, '2つ']] },
+        { key: 'drain', label: '水切り(横の台)', def: 'none', choices: [['none', 'なし'], ['left', '左'], ['right', '右']] },
+      ],
+    },
+    stove: {
+      label: 'ガスコンロ', grp: 'part', onTop: true,
+      presets: [
+        { name: '2口 W560 D500', w: 560, d: 500, h: 100, opt: { burners: 2 } },
+        { name: '2口 W600 D520', w: 600, d: 520, h: 100, opt: { burners: 2 } },
+        { name: '1口 W300 D400', w: 300, d: 400, h: 100, opt: { burners: 1 } },
+        { name: '3口 W750 D520', w: 750, d: 520, h: 100, opt: { burners: 3 } },
+      ],
+      opts: [{ key: 'burners', label: 'コンロの口数', def: 2, choices: [[1, '1口'], [2, '2口'], [3, '3口'], [4, '4口']] }],
+    },
+    worktop: {
+      label: '調理台・作業台', grp: 'part',
+      presets: [
+        { name: 'W600 D550', w: 600, d: 550, h: 850 }, { name: 'W900 D550', w: 900, d: 550, h: 850 }, { name: 'W1200 D550', w: 1200, d: 550, h: 850 },
+      ],
+    },
+    heater: {
+      label: 'ガス湯沸かし器・給湯器', grp: 'part',
+      presets: [
+        { name: '小型湯沸かし器 W300 D200', w: 300, d: 200, h: 500 }, { name: '給湯器(壁掛) W400 D250', w: 400, d: 250, h: 700 },
+      ],
+    },
+    bathtub: {
+      label: '浴槽(単品)', grp: 'part',
+      presets: [
+        { name: '小型 W1000 D700', w: 1000, d: 700, h: 600 }, { name: 'W1200 D750', w: 1200, d: 750, h: 600 }, { name: 'W1400 D750', w: 1400, d: 750, h: 600 },
+      ],
+      opts: [{ key: 'tubShape', label: '形', def: 'rect', choices: [['rect', '角形'], ['round', '角が丸い'], ['oval', '楕円']] }],
     },
     fridge: { label: '冷蔵庫', presets: [{ name: '標準', w: 700, d: 700, h: 1800 }] },
     other: { label: 'その他設備', presets: [{ name: '任意', w: 600, d: 600, h: 0 }] },
@@ -141,7 +186,14 @@
     wallcab: { label: '吊戸棚', cat: 'built', presets: [{ name: 'W900 D350', w: 900, d: 350, h: 700 }, { name: 'W1800 D350', w: 1800, d: 350, h: 700 }] },
     shoebox: { label: '下駄箱', cat: 'built', presets: [{ name: 'W900 D350', w: 900, d: 350, h: 900 }, { name: 'トール W900', w: 900, d: 400, h: 2100 }] },
   };
-  NZ.FIXTURE_CATS = { equip: '設備', loose: '置き家具', built: '造作家具' };
+  NZ.FIXTURE_CATS = { equip: '設備(ユニット)', part: '部品(1つずつ寸法を入れる)', loose: '置き家具', built: '造作家具' };
+  NZ.fixtureGroup = (type) => (NZ.FIXTURE_TYPES[type] || {}).grp || NZ.fixtureCat(type);
+  // 種類ごとの細かい設定(口数・タンクの位置など)の取り出し(未設定は既定値)
+  NZ.fixtureOpt = (f, key) => {
+    if (f.opt && f.opt[key] !== undefined) return f.opt[key];
+    const o = ((NZ.FIXTURE_TYPES[f.type] || {}).opts || []).find((x) => x.key === key);
+    return o ? o.def : undefined;
+  };
   NZ.fixtureCat = (type) => (NZ.FIXTURE_TYPES[type] || {}).cat || 'equip';
 
   // ---------- パース(仕上げの選択肢)。色・柄は汎用のイメージで、メーカーの見本画像は使わない ----------

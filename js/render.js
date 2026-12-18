@@ -365,10 +365,56 @@
         break;
       }
       case 'toilet': {
-        const tank = Math.min(220, d * 0.3);
-        s = `<rect x="${r2(x0)}" y="${r2(y0)}" width="${r2(w)}" height="${r2(tank)}" rx="30" class="nz-fx"/>`;
-        s += `<ellipse cx="0" cy="${r2(y0 + tank + (d - tank) / 2)}" rx="${r2(w * 0.45)}" ry="${r2((d - tank) / 2)}" class="nz-fx"/>`;
-        s += `<ellipse cx="0" cy="${r2(y0 + tank + (d - tank) * 0.55)}" rx="${r2(w * 0.28)}" ry="${r2((d - tank) * 0.32)}" class="nz-fx-in"/>`;
+        // タンクの位置(奥・左・右・手前・なし)で、便器の形を組み立てる
+        const pos = NZ.fixtureOpt(f, 'tank'), tl0 = +NZ.fixtureOpt(f, 'tankLen') || 220;
+        const side = pos === 'left' || pos === 'right';
+        const tank = pos === 'none' ? 0 : Math.min(tl0, (side ? w : d) * 0.45);
+        // 便器を置く範囲(タンクを除いた残り)
+        let bx0 = x0, by0 = y0, bw = w, bh = d, tk = '';
+        if (pos === 'back') { by0 += tank; bh -= tank; tk = rect(x0, y0, w, tank, 'nz-fx', 30); }
+        else if (pos === 'front') { bh -= tank; tk = rect(x0, y0 + d - tank, w, tank, 'nz-fx', 30); }
+        else if (pos === 'left') { bx0 += tank; bw -= tank; tk = rect(x0, y0, tank, d, 'nz-fx', 30); }
+        else if (pos === 'right') { bw -= tank; tk = rect(x0 + w - tank, y0, tank, d, 'nz-fx', 30); }
+        const bcx = bx0 + bw / 2, bcy = by0 + bh / 2;
+        s = tk + `<ellipse cx="${r2(bcx)}" cy="${r2(bcy)}" rx="${r2(bw * 0.45)}" ry="${r2(bh * 0.5)}" class="nz-fx"/>`;
+        s += `<ellipse cx="${r2(bcx)}" cy="${r2(bcy + (pos === 'front' ? -bh * 0.05 : bh * 0.05))}" rx="${r2(bw * 0.28)}" ry="${r2(bh * 0.32)}" class="nz-fx-in"/>`;
+        break;
+      }
+      case 'sink': {
+        // シンク: 天板の中にボウル(1つ・2つ)、水切りの台、水栓
+        const dr = NZ.fixtureOpt(f, 'drain'), nb = +NZ.fixtureOpt(f, 'bowls') || 1, dw = dr === 'none' ? 0 : Math.min(w * 0.3, 450);
+        const ix = x0 + (dr === 'left' ? dw : 0), iw = w - dw, m = Math.min(60, d * 0.1), bd = d * 0.62;
+        if (dw) {
+          const dx = dr === 'left' ? x0 : x0 + w - dw;
+          s += line({ x: dr === 'left' ? x0 + dw : x0 + w - dw, y: y0 }, { x: dr === 'left' ? x0 + dw : x0 + w - dw, y: -y0 }, 'nz-fx-in');
+          for (let k = 1; k < 5; k++) s += line({ x: dx + m, y: y0 + m + ((d - 2 * m) * k) / 5 }, { x: dx + dw - m, y: y0 + m + ((d - 2 * m) * k) / 5 }, 'nz-fx-in');
+        }
+        const bwid = (iw - m * (nb + 1)) / nb;
+        for (let k = 0; k < nb; k++) s += rect(ix + m + k * (bwid + m), y0 + d - m - bd, bwid, bd, 'nz-fx-in', 60);
+        s += `<circle cx="${r2(ix + iw / 2)}" cy="${r2(y0 + m + 25)}" r="22" class="nz-fx-in"/>`;
+        break;
+      }
+      case 'stove': {
+        // ガスコンロ: 口数ぶんの五徳
+        const n = Math.max(1, Math.min(4, +NZ.fixtureOpt(f, 'burners') || 2));
+        const pos = n === 1 ? [[0, 0]] : n === 2 ? [[-0.25, 0.05], [0.25, 0.05]] : n === 3 ? [[-0.25, 0.2], [0.25, 0.2], [0, -0.25]] : [[-0.25, -0.22], [0.25, -0.22], [-0.25, 0.22], [0.25, 0.22]];
+        const r = Math.min(w * (n === 1 ? 0.3 : 0.17), d * (n >= 3 ? 0.17 : 0.28));
+        for (const [px, py] of pos) s += `<circle cx="${r2(px * w)}" cy="${r2(py * d)}" r="${r2(r)}" class="nz-fx-in"/><circle cx="${r2(px * w)}" cy="${r2(py * d)}" r="${r2(r * 0.45)}" class="nz-fx-in"/>`;
+        break;
+      }
+      case 'worktop':
+        s += line({ x: x0, y: y0 + 50 }, { x: -x0, y: y0 + 50 }, 'nz-fx-in');
+        break;
+      case 'heater': {
+        // 湯沸かし器: 本体と炎のしるし
+        s += `<path d="M0,${r2(-d * 0.22)} C${r2(w * 0.16)},${r2(-d * 0.05)} ${r2(w * 0.12)},${r2(d * 0.2)} 0,${r2(d * 0.26)} C${r2(-w * 0.12)},${r2(d * 0.2)} ${r2(-w * 0.16)},${r2(-d * 0.05)} 0,${r2(-d * 0.22)}Z" class="nz-fx-in"/>`;
+        break;
+      }
+      case 'bathtub': {
+        const sh = NZ.fixtureOpt(f, 'tubShape'), m = Math.min(60, d * 0.1);
+        if (sh === 'oval') s = `<ellipse cx="0" cy="0" rx="${r2(w / 2)}" ry="${r2(d / 2)}" class="nz-fx"/><ellipse cx="0" cy="0" rx="${r2(w / 2 - m)}" ry="${r2(d / 2 - m)}" class="nz-fx-in"/>`;
+        else s = rect(x0, y0, w, d, 'nz-fx', sh === 'round' ? Math.min(d * 0.3, 200) : 0) + rect(x0 + m, y0 + m, w - 2 * m, d - 2 * m, 'nz-fx-in', sh === 'rect' ? 30 : Math.min(d * 0.28, 180));
+        s += `<circle cx="${r2(x0 + m + 90)}" cy="0" r="28" class="nz-fx-in"/>`;
         break;
       }
       case 'vanity':
@@ -389,6 +435,25 @@
     s += `<text x="0" y="${r2(fs * 1.05)}" class="nz-fx-text" font-size="${r2(fs * 0.75)}">${esc(sub)}</text></g>`;
     return s;
   }
+
+  // ---------- 補助線(点線・破線・一点鎖線・実線、四角の枠) ----------
+  NZ.LINE_STYLES = { dot: '点線', dash: '破線', chain: '一点鎖線', solid: '実線' };
+  NZ.LINE_WEIGHTS = { 1: '細い', 2: '普通', 3: '太い' };
+  function lineSymbol(l, S) {
+    const wt = { 1: 0.18, 2: 0.3, 3: 0.55 }[l.weight] || 0.3;
+    const dash = { dash: [2.4, 1.2], dot: [0.05, 0.9], chain: [4.5, 0.9, 0.5, 0.9] }[l.style];
+    const a = `fill="none" stroke="#111" stroke-width="${r2(wt * S)}" stroke-linecap="${l.style === 'dot' ? 'round' : 'butt'}"` + (dash ? ` stroke-dasharray="${dash.map((v) => r2(v * S)).join(' ')}"` : '');
+    const body = l.rect
+      ? `<rect x="${r2(l.x)}" y="${r2(l.y)}" width="${r2(l.w)}" height="${r2(l.h)}" ${a}/>`
+      : `<line x1="${r2(l.x1)}" y1="${r2(l.y1)}" x2="${r2(l.x2)}" y2="${r2(l.y2)}" ${a}/>`;
+    return `<g data-id="${l.id}" class="nz-ln">${body}</g>`;
+  }
+  // バルコニーの手すりの厚さ(上・右・下・左)。未設定の辺は従来の厚さ
+  NZ.balconyBand = (fl) => {
+    const d = Math.min(100, fl.w / 8, fl.h / 8), b = fl.band || {};
+    const v = (k) => (b[k] !== undefined && b[k] !== null && b[k] !== '' ? Math.max(0, +b[k] || 0) : d);
+    return { t: v('t'), r: v('r'), b: v('b'), l: v('l') };
+  };
 
   // ---------- 床仕上げのパターン ----------
   function floorPattern(fl, id, S) {
@@ -432,6 +497,7 @@
     for (const l of p.labels) add(l.x, l.y, 300);
     for (const ph of p.photos || []) add(ph.x, ph.y, 300);
     for (const d of p.dims) { add(d.x1, d.y1); add(d.x2, d.y2); }
+    for (const l of p.lines || []) { if (l.rect) { add(l.x, l.y); add(l.x + l.w, l.y + l.h); } else { add(l.x1, l.y1); add(l.x2, l.y2); } }
     if (includeZones) for (const z of p.zones) { add(z.x, z.y); add(z.x + z.w, z.y + z.h); }
     for (const z of p.floors || []) { add(z.x, z.y); add(z.x + z.w, z.y + z.h); }
     if (p.grid && p.grid.visible) { for (const x of p.grid.xs) add(x, isFinite(y0) ? y0 : 0); for (const y of p.grid.ys) add(isFinite(x0) ? x0 : 0, y); }
@@ -548,11 +614,17 @@
     let floors = '';
     for (const fl of p.floors || []) {
       if (fl.type === 'balcony') {
-        const t = Math.min(100, fl.w / 8, fl.h / 8); // 手すりの幅
-        const box = (d) => `<rect x="${r2(fl.x + d)}" y="${r2(fl.y + d)}" width="${r2(fl.w - 2 * d)}" height="${r2(fl.h - 2 * d)}" fill="none" stroke="#222" stroke-width="${r2(0.25 * S)}"/>`;
-        floors += `<g data-id="${fl.id}"><rect x="${r2(fl.x)}" y="${r2(fl.y)}" width="${r2(fl.w)}" height="${r2(fl.h)}" fill="#f4f4f1"/>${box(0)}${box(t)}`
-          + `<text x="${r2(fl.x + fl.w / 2)}" y="${r2(fl.y + fl.h * 0.68)}" text-anchor="middle" font-size="${r2(2.6 * S)}" fill="#222">バルコニー</text>`
-          + `<text x="${r2(fl.x + fl.w / 2)}" y="${r2(fl.y + fl.h * 0.68 + 3 * S)}" text-anchor="middle" font-size="${r2(2.2 * S)}" fill="#222">${Math.round(fl.w)}×${Math.round(fl.h)}</text></g>`;
+        // 手すり(壁)の厚さは辺ごとに違える。0の辺は手すりなし(建物の壁に接する辺など)
+        const bd = NZ.balconyBand(fl), X0 = fl.x, Y0 = fl.y, X1 = fl.x + fl.w, Y1 = fl.y + fl.h;
+        const ix0 = Math.min(X0 + bd.l, X1 - 1), ix1 = Math.max(X1 - bd.r, ix0), iy0 = Math.min(Y0 + bd.t, Y1 - 1), iy1 = Math.max(Y1 - bd.b, iy0);
+        const sk = `fill="none" stroke="#222" stroke-width="${r2(0.25 * S)}"`;
+        const band = `<path d="M${r2(X0)},${r2(Y0)}H${r2(X1)}V${r2(Y1)}H${r2(X0)}Z M${r2(ix0)},${r2(iy0)}V${r2(iy1)}H${r2(ix1)}V${r2(iy0)}Z" fill="#d9d9d3" fill-rule="evenodd"/>`;
+        const iw = Math.round(ix1 - ix0), ih = Math.round(iy1 - iy0);
+        floors += `<g data-id="${fl.id}"><rect x="${r2(X0)}" y="${r2(Y0)}" width="${r2(fl.w)}" height="${r2(fl.h)}" fill="#f4f4f1"/>${band}`
+          + `<rect x="${r2(X0)}" y="${r2(Y0)}" width="${r2(fl.w)}" height="${r2(fl.h)}" ${sk}/><rect x="${r2(ix0)}" y="${r2(iy0)}" width="${r2(ix1 - ix0)}" height="${r2(iy1 - iy0)}" ${sk}/>`
+          + `<text x="${r2((ix0 + ix1) / 2)}" y="${r2(iy0 + (iy1 - iy0) * 0.62)}" text-anchor="middle" font-size="${r2(2.6 * S)}" fill="#222">バルコニー</text>`
+          + `<text x="${r2((ix0 + ix1) / 2)}" y="${r2(iy0 + (iy1 - iy0) * 0.62 + 3 * S)}" text-anchor="middle" font-size="${r2(2.2 * S)}" fill="#222">${Math.round(fl.w)}×${Math.round(fl.h)}</text>`
+          + (fl.band ? `<text x="${r2((ix0 + ix1) / 2)}" y="${r2(iy0 + (iy1 - iy0) * 0.62 + 5.6 * S)}" text-anchor="middle" font-size="${r2(1.9 * S)}" fill="#555">有効 ${iw}×${ih}</text>` : '') + '</g>';
         continue;
       }
       const pid = `${o.prefix}-fl-${fl.id}`;
@@ -560,7 +632,8 @@
       if (fl.showName) floors += `<text x="${r2(fl.x + fl.w / 2)}" y="${r2(fl.y + fl.h - 2 * S)}" class="nz-floor-text" font-size="${r2(2.3 * S)}">${esc((NZ.FLOOR_TYPES[fl.type] || {}).label || '')}</text>`;
       floors += '</g>';
     }
-    let zones = '', grid = '', outl = '', fill = '', hatch = '', sym = '', det = '', dims = '', fx = '', labels = '';
+    let zones = '', grid = '', outl = '', fill = '', hatch = '', sym = '', det = '', dims = '', fx = '', labels = '', lns = '';
+    for (const l of p.lines || []) lns += lineSymbol(l, S);
 
     if (o.zones) for (const z of p.zones) {
       const zt = NZ.ZONE_TYPES[z.type] || NZ.ZONE_TYPES.other;
@@ -636,7 +709,7 @@
     if (o.photos !== false) for (const ph of p.photos || []) photos += photoSymbol(ph, S);
     const ts = NZ.textScale(p);
     const sized = (svg) => (ts === 1 ? svg : svg.replace(/font-size="([\d.]+)"/g, (m, v) => `font-size="${r2(v * ts)}"`));
-    return `<g class="${o.prefix}-root">` + NZ.styleBlock(S, o.prefix) + sized(floors + zones) + grid + `<g>${outl}</g><g>${fill}</g><g>${hatch}</g>` + sym + sized(fx + dims + labels) + photos + det + '</g>';
+    return `<g class="${o.prefix}-root">` + NZ.styleBlock(S, o.prefix) + sized(floors + zones) + grid + `<g>${outl}</g><g>${fill}</g><g>${hatch}</g>` + sym + sized(fx + dims + labels) + lns + photos + det + '</g>';
   };
 
   // ---------- 用紙(図面枠・表題欄・スケールバー) ----------

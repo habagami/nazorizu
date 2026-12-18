@@ -37,7 +37,7 @@
   // ---------- 画層(レイヤー) ----------
   // 色は AutoCAD の色番号(ACI)。JW-CADでは線色に置き換わる
   const LAYERS = {
-    '壁': 7, '柱': 8, '建具': 4, '設備': 6, '家具': 9, '床': 3, '水回り': 30, '寸法': 2,
+    '壁': 7, '柱': 8, '建具': 4, '設備': 6, '家具': 9, '床': 3, '水回り': 30, '寸法': 2, '補助線': 8,
     '文字': 7, '通り芯': 1, '写真': 5, '展開図': 7, '図面枠': 7, 'その他': 7,
   };
   const OPENING_CLS = ['nz-leaf', 'nz-swing', 'nz-jamb', 'nz-panel', 'nz-win', 'nz-glass', 'nz-open', 'nz-arrow', 'nz-sill', 'nz-rail'];
@@ -59,6 +59,7 @@
       if (f) return NZ.fixtureCat(f.type) === 'loose' ? '家具' : '設備';
       if (own('labels')) return '文字';
       if (own('dims')) return '寸法';
+      if (own('lines')) return '補助線';
       if (own('zones')) return '水回り';
       if (own('floors')) return '床';
       if (own('photos')) return '写真';

@@ -129,6 +129,7 @@
       labels: [],
       photos: [], // 現場写真の記号 {id, no, x, y, rot(撮影方向 0=上), note, img}
       dims: [],
+      lines: [], // 補助線(点線・破線など) {id, x1,y1,x2,y2 | x,y,w,h(rect), style, weight, rect, note}
       zones: [],
       floors: [],
       est: { items: {}, extra: [], taxRate: 10 }, // 概算見積(図面の行の上書き・手入力の行・税率)

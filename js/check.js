@@ -230,7 +230,7 @@
     }
 
     // 5. 設備どうしの重なり(置き家具・吊戸棚は除く)
-    const hard = fixtures.filter((f) => !isLoose(f) && f.type !== 'wallcab');
+    const hard = fixtures.filter((f) => !isLoose(f) && f.type !== 'wallcab' && !(NZ.FIXTURE_TYPES[f.type] || {}).onTop);
     for (let i = 0; i < hard.length; i++) for (let j = i + 1; j < hard.length; j++) {
       const A = fixturePoly(hard[i]), B = fixturePoly(hard[j]);
       const d = overlapDepth(A, B);

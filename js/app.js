@@ -88,7 +88,7 @@
   }
 
   // ---------- 要素検索 ----------
-  const COLLS = ['walls', 'columns', 'fixtures', 'labels', 'photos', 'dims', 'zones', 'floors'];
+  const COLLS = ['walls', 'columns', 'fixtures', 'labels', 'photos', 'dims', 'lines', 'zones', 'floors'];
   function findEl(id) {
     for (const c of COLLS) {
       const el = P()[c].find((e) => e.id === id);
@@ -258,7 +258,8 @@
         } else {
           const b = elBBox(f);
           s += `<rect x="${r2(b.x0)}" y="${r2(b.y0)}" width="${r2(b.x1 - b.x0)}" height="${r2(b.y1 - b.y0)}" ${sty} stroke-dasharray="${px(6)} ${px(4)}"/>`;
-          if (f.coll === 'floors' || f.coll === 'zones') {
+          if (f.coll === 'lines' && !e.rect) for (const q of [{ x: e.x1, y: e.y1 }, { x: e.x2, y: e.y2 }]) s += `<circle cx="${r2(q.x)}" cy="${r2(q.y)}" r="${px(11)}" fill="#fff" stroke="#E2552D" stroke-width="${px(2.5)}"/>`;
+          if (f.coll === 'floors' || f.coll === 'zones' || (f.coll === 'lines' && e.rect)) {
             for (const h of rectHandles(e)) s += `<circle cx="${r2(h.x)}" cy="${r2(h.y)}" r="${px(h.k.length === 2 ? 11 : 9)}" fill="#fff" stroke="#E2552D" stroke-width="${px(2.5)}"/>`;
           }
         }
@@ -289,6 +290,7 @@
       }
       case 'photos': { const r = NZ.PHOTO_R * st.S; return { x0: e.x - r, y0: e.y - r, x1: e.x + r, y1: e.y + r }; }
       case 'labels': { const fs = (e.size || 3.5) * st.S, w = Math.max(2, e.text.length) * fs * 0.55; return { x0: e.x - w, y0: e.y - fs, x1: e.x + w, y1: e.y + (e.sub ? fs * 1.2 : fs * 0.3) }; }
+      case 'lines': return e.rect ? { x0: e.x - 30, y0: e.y - 30, x1: e.x + e.w + 30, y1: e.y + e.h + 30 } : { x0: Math.min(e.x1, e.x2) - 40, y0: Math.min(e.y1, e.y2) - 40, x1: Math.max(e.x1, e.x2) + 40, y1: Math.max(e.y1, e.y2) + 40 };
       case 'dims': return { x0: Math.min(e.x1, e.x2) - 50, y0: Math.min(e.y1, e.y2) - 50, x1: Math.max(e.x1, e.x2) + 50, y1: Math.max(e.y1, e.y2) + 50 };
       case 'zones':
       case 'floors': return { x0: e.x, y0: e.y, x1: e.x + e.w, y1: e.y + e.h };
@@ -313,6 +315,12 @@
     const pr = P();
     if ($('#lay-photos').checked) for (const ph of [...(pr.photos || [])].reverse()) if (Math.hypot(p.x - ph.x, p.y - ph.y) <= NZ.PHOTO_R * st.S + tol) return ph.id;
     for (const l of [...pr.labels].reverse()) { const b = elBBox({ coll: 'labels', el: l }); if (p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1) return l.id; }
+    for (const l of [...(pr.lines || [])].reverse()) {
+      if (l.rect) {
+        const q = [{ x: l.x, y: l.y }, { x: l.x + l.w, y: l.y }, { x: l.x + l.w, y: l.y + l.h }, { x: l.x, y: l.y + l.h }];
+        if (q.some((a, i) => distToSeg(p, a, q[(i + 1) % 4]) < tol)) return l.id;
+      } else if (distToSeg(p, { x: l.x1, y: l.y1 }, { x: l.x2, y: l.y2 }) < tol) return l.id;
+    }
     for (const f of [...pr.fixtures].reverse()) {
       const a = (-(f.rot || 0) * Math.PI) / 180, dx = p.x - f.x, dy = p.y - f.y;
       const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
@@ -610,6 +618,8 @@
     furniture: '家具を置く所をタップ',
     floor: '床の範囲を指で囲む',
     dim: '測った2点の間をなぞる',
+    line: '点線・破線を引く所を、端から端までなぞる(例: 上にある棚の線)',
+    linebox: '点線の枠(上にある棚・吊戸棚など)を、対角に囲む',
     text: '部屋名を入れる所をタップ',
     photo: '写真を撮った所をタップ',
     zone: 'キッチン・トイレ・浴室の範囲を囲む',
@@ -650,7 +660,14 @@
       }
       if (st.sel) {
         const f = findEl(st.sel);
-        if (f && (f.coll === 'floors' || f.coll === 'zones')) {
+        if (f && f.coll === 'lines' && !f.el.rect) {
+          const tolE = (lastPointerType === 'touch' ? 30 : 18) / z;
+          for (const k of [1, 2]) if (Math.hypot(p.x - f.el['x' + k], p.y - f.el['y' + k]) < tolE) { action.drag = { kind: 'lend', which: k, el: f.el }; action.hit = f.el.id; return; }
+        }
+      }
+      if (st.sel) {
+        const f = findEl(st.sel);
+        if (f && (f.coll === 'floors' || f.coll === 'zones' || (f.coll === 'lines' && f.el.rect))) {
           const tolH = (lastPointerType === 'touch' ? 30 : 18) / z;
           const h = rectHandles(f.el).find((q) => Math.hypot(p.x - q.x, p.y - q.y) < tolH);
           if (h) { action.drag = { kind: 'rect', f, h: h.k, orig: { x: f.el.x, y: f.el.y, w: f.el.w, h: f.el.h } }; action.hit = f.el.id; return; }
@@ -662,9 +679,9 @@
         action.drag = { kind: 'move', f, orig: JSON.parse(JSON.stringify(f.el)), attached: f.coll === 'walls' ? attachedEnds(f.el) : [], walls: f.coll === 'walls' ? wallCoords() : null };
       } else action.drag = { kind: 'pan', cx: view().cx, cy: view().cy };
       action.hit = id;
-    } else if (t === 'wall' || t === 'dim' || t === 'calib') {
+    } else if (t === 'wall' || t === 'dim' || t === 'calib' || t === 'line') {
       st.temp = { pts: [p] };
-    } else if (t === 'zone' || t === 'floor' || t === 'balcony') {
+    } else if (t === 'zone' || t === 'floor' || t === 'balcony' || t === 'linebox') {
       st.temp = { rect: { a: snapPoint(p) || p, b: p } };
     }
     renderOverlay();
@@ -793,7 +810,19 @@
     }
     if (t === 'select' && action.drag && action.moved) {
       const d = action.drag;
-      if (d.kind === 'rect') {
+      if (d.kind === 'lend') {
+        // 点線・実線の端を引く: 近くの壁の角に吸着し、まっすぐ(縦・横)にそろえる
+        const e = d.el, o = d.which === 1 ? { x: e.x2, y: e.y2 } : { x: e.x1, y: e.y1 };
+        const sp = snapPoint(p);
+        let np = sp || p;
+        if (!sp && $('#opt-ortho').checked) {
+          const L = Math.hypot(np.x - o.x, np.y - o.y) || 1;
+          const dir = orthoDir({ x: (np.x - o.x) / L, y: (np.y - o.y) / L });
+          np = { x: o.x + dir.x * L, y: o.y + dir.y * L };
+        }
+        e['x' + d.which] = np.x; e['y' + d.which] = np.y;
+        st.temp = { snap: sp, label: { x: np.x, y: np.y - 30 / view().zoom, text: `${Math.round(Math.hypot(np.x - o.x, np.y - o.y))}` } };
+      } else if (d.kind === 'rect') {
         // 床・範囲の点を引く: 壁の角・面に吸着しながら、その辺だけを動かす
         const sp = snapPoint(p);
         const q = sp || p, o = d.orig, MIN = 100;
@@ -882,12 +911,12 @@
       }
       $('#g-model').innerHTML = NZ.svgDefs(st.S, 'ed') + NZ.renderModel(P(), st.S, { prefix: 'ed', zones: $('#lay-zones').checked, grid: $('#lay-grid').checked, dims: $('#lay-dims').checked, photos: $('#lay-photos').checked });
       renderOverlay();
-    } else if (t === 'wall' || t === 'dim' || t === 'calib') {
+    } else if (t === 'wall' || t === 'dim' || t === 'calib' || t === 'line') {
       st.temp.pts.push(p);
       const a = st.temp.pts[0];
       st.temp.label = { x: p.x, y: p.y - 30 / view().zoom, text: `≈${Math.round(Math.hypot(p.x - a.x, p.y - a.y))}` };
       renderOverlay();
-    } else if (t === 'zone' || t === 'floor' || t === 'balcony') {
+    } else if (t === 'zone' || t === 'floor' || t === 'balcony' || t === 'linebox') {
       st.temp.rect.b = t !== 'zone' ? snapPoint(p) || p : p;
       const r = st.temp.rect;
       st.temp.label = { x: (r.a.x + r.b.x) / 2, y: Math.min(r.a.y, r.b.y) - 20 / view().zoom, text: `${Math.round(Math.abs(r.b.x - r.a.x))} × ${Math.round(Math.abs(r.b.y - r.a.y))}` };
@@ -955,17 +984,23 @@
       handleDimStroke(a.pts, e);
       return;
     }
+    if (t === 'line') {
+      if (scrLen < 14) { st.temp = null; renderOverlay(); return; }
+      handleLineStroke(a.pts, e);
+      return;
+    }
     if (t === 'calib') {
       if (scrLen < 14) { st.temp = null; renderOverlay(); return; }
       handleCalib(a.pts, e);
       return;
     }
-    if (t === 'zone' || t === 'floor' || t === 'balcony') {
+    if (t === 'zone' || t === 'floor' || t === 'balcony' || t === 'linebox') {
       const r = st.temp.rect;
       if (Math.abs(r.b.x - r.a.x) < 50 || Math.abs(r.b.y - r.a.y) < 50) { st.temp = null; renderOverlay(); return; }
       const rect = { x: Math.min(r.a.x, r.b.x), y: Math.min(r.a.y, r.b.y), w: Math.abs(r.b.x - r.a.x), h: Math.abs(r.b.y - r.a.y) };
       if (t === 'zone') zoneDialog(null, rect, e);
       else if (t === 'balcony') balconyDialog(null, rect, e);
+      else if (t === 'linebox') lineDialog(null, Object.assign({ rect: true }, rect), e);
       else floorDialog(null, rect, e);
       return;
     }
@@ -1488,6 +1523,59 @@
     focusFirst(dlg.dlg);
   }
 
+  // ---------- 点線・破線・実線(上にある棚、見えない所の線など) ----------
+  function handleLineStroke(pts, e) {
+    const fit = fitStroke(pts);
+    const A = snapPoint(fit.A) || fit.A;
+    const B0 = snapPoint(fit.B);
+    const dir = B0 ? null : orthoDir(fit.dir);
+    const B = B0 || { x: A.x + dir.x * fit.len, y: A.y + dir.y * fit.len };
+    st.temp = { line: { a: A, b: B } };
+    renderOverlay();
+    lineDialog(null, { x1: A.x, y1: A.y, x2: B.x, y2: B.y }, e);
+  }
+  function lineDialog(l, init, anchor) {
+    const isNew = !l;
+    const e = l || Object.assign({ id: NZ.uid(), style: st.last.lineStyle || 'dot', weight: st.last.lineWeight || 2 }, init);
+    const L0 = e.rect ? 0 : Math.hypot(e.x2 - e.x1, e.y2 - e.y1);
+    const opt = (map, cur) => Object.entries(map).map(([k, v]) => `<option value="${k}" ${String(k) === String(cur) ? 'selected' : ''}>${v}</option>`).join('');
+    const dlg = openDialog({
+      title: (isNew ? '' : '') + (e.rect ? '点線の枠' : '点線・線'), anchor,
+      html: `<div class="row"><label class="f">線の種類<select name="style">${opt(NZ.LINE_STYLES, e.style)}</select></label><label class="f">太さ<select name="weight">${opt(NZ.LINE_WEIGHTS, e.weight)}</select></label></div>`
+        + (e.rect
+          ? `<div class="row"><label class="f">幅 (mm)<input name="w" class="big" inputmode="decimal" value="${Math.round(e.w)}"></label><label class="f">奥行 (mm)<input name="h" class="big" inputmode="decimal" value="${Math.round(e.h)}"></label></div>`
+          : `<div class="row"><label class="f">長さ (mm)<input name="len" class="big" inputmode="decimal" value="${isNew ? roundTo(L0) : Math.round(L0)}"></label></div><label class="chk"><input type="checkbox" name="fit" checked>線の長さを、入れた数字に合わせる(始点を動かさない)</label>`)
+        + '<div class="note">上にある棚・吊戸棚など、見えない所や上の物は「点線」や「破線」で。端の丸い点を引いても直せます。</div>',
+      buttons: [
+        ...(isNew ? [] : [{ label: '消す', cls: 'danger', onClick: () => { removeEl(e.id); st.sel = null; commit(); } }]),
+        { label: 'キャンセル', onClick: () => { st.temp = null; renderOverlay(); } },
+        {
+          label: 'OK', cls: 'primary', onClick: (d) => {
+            const g = (n) => d.querySelector(`[name=${n}]`);
+            if (e.rect) {
+              const w = num(g('w').value), h = num(g('h').value);
+              if (!(w > 0) || !(h > 0)) { toast('幅と奥行を数値で入力してください'); return false; }
+              e.w = w; e.h = h;
+            } else {
+              const v = num(g('len').value);
+              if (!(v > 0)) { toast('長さを数値で入力してください'); return false; }
+              if (g('fit').checked && Math.abs(v - L0) >= 0.5) {
+                const k = L0 || 1;
+                e.x2 = e.x1 + ((e.x2 - e.x1) / k) * v; e.y2 = e.y1 + ((e.y2 - e.y1) / k) * v;
+              }
+            }
+            e.style = g('style').value; e.weight = +g('weight').value || 2;
+            st.last.lineStyle = e.style; st.last.lineWeight = e.weight;
+            if (isNew) P().lines.push(e);
+            st.temp = null;
+            commit();
+          },
+        },
+      ],
+    });
+    focusFirst(dlg.dlg);
+  }
+
   // ---------- 下図の縮尺を、最初に入れた壁の寸法に自動で合わせる ----------
   // 下図(写真・スキャン・PDF)は縮尺がずれていたり、縦と横で縮み方が違ったりする。
   // 横向きの壁・縦向きの壁それぞれ、図面で最初の1本の「入れた寸法」と「なぞった長さ」の比で、その向きの縮尺を直す。
@@ -1579,6 +1667,7 @@
     for (const l of p.labels) { l.x = sx(l.x); l.y = sy(l.y); }
     for (const ph of p.photos || []) { ph.x = sx(ph.x); ph.y = sy(ph.y); }
     for (const d of p.dims) { d.x1 = sx(d.x1); d.y1 = sy(d.y1); d.x2 = sx(d.x2); d.y2 = sy(d.y2); }
+    for (const l of p.lines || []) { if (l.rect) { l.x = sx(l.x); l.y = sy(l.y); l.w *= kx; l.h *= ky; } else { l.x1 = sx(l.x1); l.y1 = sy(l.y1); l.x2 = sx(l.x2); l.y2 = sy(l.y2); } }
     for (const z of [...p.zones, ...p.floors]) { z.x = sx(z.x); z.y = sy(z.y); z.w *= kx; z.h *= ky; }
     p.grid.xs = p.grid.xs.map(sx); p.grid.ys = p.grid.ys.map(sy);
   }
@@ -1616,10 +1705,17 @@
     const furn = mode ? mode === 'furniture' : NZ.fixtureCat(f.type) !== 'equip';
     const type0 = f ? f.type : furn ? st.last.furnitureType || 'table' : st.last.fixtureType;
     const pre0 = NZ.FIXTURE_TYPES[type0].presets[0];
-    const e = f || { id: NZ.uid(), x: p.x, y: p.y, type: type0, w: pre0.w, d: pre0.d, h: pre0.h, rot: 0, model: '', label: '', shape: pre0.shape };
-    const cats = furn ? ['loose', 'built'] : ['equip', 'loose', 'built'];
-    const typeOpts = cats.map((c) => `<optgroup label="${NZ.FIXTURE_CATS[c]}">` + Object.entries(NZ.FIXTURE_TYPES).filter(([k]) => NZ.fixtureCat(k) === c).map(([k, v]) => `<option value="${k}" ${k === e.type ? 'selected' : ''}>${v.label}</option>`).join('') + '</optgroup>').join('');
+    const e = f || Object.assign({ id: NZ.uid(), x: p.x, y: p.y, type: type0, w: pre0.w, d: pre0.d, h: pre0.h, rot: 0, model: '', label: '', shape: pre0.shape }, pre0.opt ? { opt: Object.assign({}, pre0.opt) } : {});
+    const cats = furn ? ['loose', 'built'] : ['equip', 'part', 'loose', 'built'];
+    const typeOpts = cats.map((c) => `<optgroup label="${NZ.FIXTURE_CATS[c]}">` + Object.entries(NZ.FIXTURE_TYPES).filter(([k]) => NZ.fixtureGroup(k) === c).map(([k, v]) => `<option value="${k}" ${k === e.type ? 'selected' : ''}>${v.label}</option>`).join('') + '</optgroup>').join('');
     let shape = e.shape;
+    // 種類ごとの細かい設定(口数・タンクの位置など)の入力欄
+    const optHtml = (type, cur) => ((NZ.FIXTURE_TYPES[type] || {}).opts || []).map((o) => {
+      const v = cur && cur[o.key] !== undefined ? cur[o.key] : o.def;
+      return o.num
+        ? `<label class="f">${o.label}<input name="opt-${o.key}" inputmode="decimal" value="${esc(String(v))}"></label>`
+        : `<label class="f">${o.label}<select name="opt-${o.key}">${o.choices.map(([cv, cl]) => `<option value="${cv}" ${String(cv) === String(v) ? 'selected' : ''}>${cl}</option>`).join('')}</select></label>`;
+    }).join('');
     const dlg = openDialog({
       title: (isNew ? (furn ? '家具の配置' : '設備の配置') : furn ? '家具の編集' : '設備の編集'), anchor, wide: true,
       html: `<div class="row"><label class="f">種類<select name="type">${typeOpts}</select></label><label class="f">サイズ選択<select name="preset"></select></label></div>
@@ -1627,6 +1723,7 @@
         ${AI_ON ? `<div class="row" style="align-items:center"><button class="btn-search" style="border:0;border-radius:9px;padding:10px 14px;background:var(--accent);color:#fff;cursor:pointer">品番の寸法をネット検索</button><span class="note">AI(Claude)がメーカー情報を検索します。結果は端末に保存され次回から再利用されます。</span></div>
         <div class="search-res"></div>` : ''}
         <div class="row"><label class="f">幅 W (mm)<input name="w" inputmode="decimal" value="${Math.round(e.w)}"></label><label class="f">奥行 D (mm)<input name="d" inputmode="decimal" value="${Math.round(e.d)}"></label><label class="f">高さ H (mm)<input name="h" inputmode="decimal" value="${Math.round(e.h || 0)}"></label></div>
+        <div class="row opt-row">${optHtml(e.type, e.opt)}</div>
         <div class="row"><label class="f">向き(背面の方向)<select name="rot">${[[0, '上(背面が上)'], [90, '右'], [180, '下'], [270, '左']].map(([v, l]) => `<option value="${v}" ${+e.rot === v ? 'selected' : ''}>${l}</option>`).join('')}${[0, 90, 180, 270].includes(+e.rot) ? '' : `<option value="${e.rot}" selected>${e.rot}°</option>`}</select></label><label class="f">表示名(空欄=種類名)<input name="label" value="${esc(e.label || '')}"></label></div>`,
       buttons: [
         ...(isNew ? [] : [{ label: '消す', cls: 'danger', onClick: () => { removeEl(e.id); st.sel = null; commit(); } }]),
@@ -1638,6 +1735,14 @@
             if (!(w > 0 && dd > 0)) { toast('幅と奥行を入力してください'); return false; }
             Object.assign(e, { type: g('type'), w, d: dd, h: num(g('h')) || 0, rot: +g('rot') || 0, model: g('model').trim(), label: g('label').trim() });
             if (shape === 'round' && e.type === 'table') e.shape = 'round'; else delete e.shape;
+            const opt = {};
+            for (const o of (NZ.FIXTURE_TYPES[e.type].opts || [])) {
+              const el = d.querySelector(`[name=opt-${o.key}]`);
+              if (!el) continue;
+              if (o.num) opt[o.key] = num(el.value) || o.def;
+              else { const ch = o.choices.find((c) => String(c[0]) === el.value); opt[o.key] = ch ? ch[0] : el.value; }
+            }
+            if (Object.keys(opt).length) e.opt = opt; else delete e.opt;
             delete e.detected;
             if (NZ.fixtureCat(e.type) === 'equip') st.last.fixtureType = e.type; else st.last.furnitureType = e.type;
             snapElement({ coll: 'fixtures', el: e });
@@ -1655,14 +1760,16 @@
     fillPresets();
     d.querySelector('[name=type]').addEventListener('change', () => {
       fillPresets();
-      const p0 = NZ.FIXTURE_TYPES[d.querySelector('[name=type]').value].presets[0];
+      const t0 = d.querySelector('[name=type]').value, p0 = NZ.FIXTURE_TYPES[t0].presets[0];
       d.querySelector('[name=w]').value = p0.w; d.querySelector('[name=d]').value = p0.d; d.querySelector('[name=h]').value = p0.h;
+      d.querySelector('.opt-row').innerHTML = optHtml(t0, p0.opt);
       shape = p0.shape;
     });
     d.querySelector('[name=preset]').addEventListener('change', (ev) => {
       if (ev.target.value === '') return;
-      const p0 = NZ.FIXTURE_TYPES[d.querySelector('[name=type]').value].presets[+ev.target.value];
+      const t1 = d.querySelector('[name=type]').value, p0 = NZ.FIXTURE_TYPES[t1].presets[+ev.target.value];
       d.querySelector('[name=w]').value = p0.w; d.querySelector('[name=d]').value = p0.d; d.querySelector('[name=h]').value = p0.h;
+      if (p0.opt) d.querySelector('.opt-row').innerHTML = optHtml(t1, Object.assign({}, e.opt, p0.opt));
       shape = p0.shape;
     });
     if (AI_ON) d.querySelector('.btn-search').addEventListener('click', async () => {
@@ -1747,10 +1854,14 @@
   function balconyDialog(bl, rect, anchor) {
     const isNew = !bl;
     const e = bl || Object.assign({ id: NZ.uid(), type: 'balcony' }, rect);
+    const band = NZ.balconyBand(e);
     const dlg = openDialog({
       title: isNew ? 'バルコニー' : 'バルコニーの編集', anchor,
       html: `<div class="row"><label class="f">幅・横 (mm)<input name="w" class="big" inputmode="decimal" value="${roundTo(e.w)}"></label><label class="f">奥行・縦 (mm)<input name="h" class="big" inputmode="decimal" value="${roundTo(e.h)}"></label></div>
-        <div class="note">建物の壁に重なる側の線は、壁の下に隠れます。大きさは、選んで丸い点を引いても直せます。</div>`,
+        <div class="row"><label class="f">手すりの厚さ 上 (mm)<input name="bt" inputmode="decimal" value="${roundTo(band.t)}"></label><label class="f">手すりの厚さ 下 (mm)<input name="bb" inputmode="decimal" value="${roundTo(band.b)}"></label></div>
+        <div class="row"><label class="f">手すりの厚さ 左 (mm)<input name="bl" inputmode="decimal" value="${roundTo(band.l)}"></label><label class="f">手すりの厚さ 右 (mm)<input name="br" inputmode="decimal" value="${roundTo(band.r)}"></label></div>
+        <div class="note band-info"></div>
+        <div class="note">幅・奥行は、手すりの外側の大きさです。建物の壁に接する辺は、厚さを 0 にすると手すりを描きません(壁の線だけになります)。大きさは、選んで丸い点を引いても直せます。</div>`,
       buttons: [
         ...(isNew ? [] : [{ label: '消す', cls: 'danger', onClick: () => { removeEl(e.id); st.sel = null; commit(); } }]),
         { label: 'キャンセル', onClick: () => { st.temp = null; renderOverlay(); } },
@@ -1762,7 +1873,13 @@
             const p = P(), bb = p.walls.length ? NZ.modelBBox(p, false) : null;
             if (bb && e.y + e.h / 2 < (bb.y0 + bb.y1) / 2) e.y += e.h - h;
             if (bb && e.x + e.w / 2 < (bb.x0 + bb.x1) / 2 && e.x + e.w <= (bb.x0 + bb.x1) / 2) e.x += e.w - w;
+            const bv = (n) => { const t = d.querySelector(`[name=${n}]`).value.trim(); return t === '' ? 0 : num(t); };
+            const nb = { t: bv('bt'), b: bv('bb'), l: bv('bl'), r: bv('br') };
+            if ([nb.t, nb.b, nb.l, nb.r].some((v) => !(v >= 0))) { toast('手すりの厚さは 0 以上の数値で入力してください'); return false; }
+            if (nb.l + nb.r >= w || nb.t + nb.b >= h) { toast('手すりの厚さが大きすぎて、内側が残りません'); return false; }
             e.w = w; e.h = h;
+            const df = NZ.balconyBand({ w, h });
+            if (['t', 'b', 'l', 'r'].every((k) => Math.abs(nb[k] - df[k]) < 0.5) && !e.band) delete e.band; else e.band = nb;
             if (isNew) p.floors.push(e);
             st.temp = null;
             commit();
@@ -1770,6 +1887,12 @@
         },
       ],
     });
+    const dd = dlg.dlg, info = () => {
+      const v = (n) => num(dd.querySelector(`[name=${n}]`).value) || 0;
+      const iw = v('w') - v('bl') - v('br'), ih = v('h') - v('bt') - v('bb');
+      dd.querySelector('.band-info').textContent = iw > 0 && ih > 0 ? `内側(有効)の大きさ: ${Math.round(iw)} × ${Math.round(ih)} mm` : '';
+    };
+    dd.addEventListener('input', info); info();
     focusFirst(dlg.dlg);
   }
 
@@ -1824,12 +1947,13 @@
     else if (f.coll === 'labels') labelDialog(e);
     else if (f.coll === 'photos') photoDialog(e);
     else if (f.coll === 'dims') dimDialog(e);
+    else if (f.coll === 'lines') lineDialog(e);
     else if (f.coll === 'zones') zoneDialog(e);
     else if (f.coll === 'floors') (e.type === 'balcony' ? balconyDialog : floorDialog)(e);
   }
 
   // ---------- 選択バー ----------
-  const COLL_LABEL = { walls: '壁', columns: '柱', fixtures: '設備・家具', labels: '文字', photos: '写真', dims: '寸法', zones: '範囲', floors: '床' };
+  const COLL_LABEL = { walls: '壁', columns: '柱', fixtures: '設備・家具', labels: '文字', photos: '写真', dims: '寸法', lines: '線', zones: '範囲', floors: '床' };
   function renderSelbar() {
     const bar = $('#selbar');
     if (st.multi && st.mode === 'draw') {
@@ -1847,6 +1971,7 @@
     let title = COLL_LABEL[f.coll];
     if (f.coll === 'walls') title = `${(NZ.WALL_KINDS[e.kind] || {}).label || '壁'} ${Math.round(NZ.wallFrame(e).L)}mm`;
     if (f.coll === 'fixtures') title = `${(NZ.FIXTURE_TYPES[e.type] || {}).label} ${Math.round(e.w)}×${Math.round(e.d)}`;
+    if (f.coll === 'lines') title = (NZ.LINE_STYLES[e.style] || '線') + (e.rect ? `の枠 ${Math.round(e.w)}×${Math.round(e.h)}` : ` ${Math.round(Math.hypot(e.x2 - e.x1, e.y2 - e.y1))}mm`);
     if (f.coll === 'floors') title = e.type === 'balcony' ? `バルコニー ${Math.round(e.w)}×${Math.round(e.h)}` : `床: ${(NZ.FLOOR_TYPES[e.type] || {}).label}`;
     const btns = [['edit', '編集']];
     if (e.detected) btns.unshift(['confirm', '確定']);
@@ -1861,7 +1986,7 @@
       const op = fullOpening(e);
       if (op) title = `${op} ${Math.round(e.innerMode ? e.inner : NZ.wallFrame(e).L)}mm`;
     }
-    if (['fixtures', 'columns', 'walls', 'labels', 'floors'].includes(f.coll)) btns.push(['dup', '複製']);
+    if (['fixtures', 'columns', 'walls', 'labels', 'floors', 'lines'].includes(f.coll)) btns.push(['dup', '複製']);
     btns.push(['del', '消す']);
     bar.innerHTML = `<span class="sel-title">${esc(title)}${e.detected ? '(未確定)' : ''}</span>` + btns.map(([k, l]) => `<button data-sa="${k}" class="${k === 'del' ? 'danger' : ''}">${l}</button>`).join('');
     bar.classList.remove('hidden');
@@ -3021,7 +3146,7 @@
   // ---------- はじめての図面 ----------
   function updateWelcome() {
     const pr = P(), u = pr.underlay;
-    const empty = !['walls', 'columns', 'fixtures', 'labels', 'dims', 'floors', 'zones', 'photos'].some((c) => (pr[c] || []).length) && !(u && u.src);
+    const empty = !['walls', 'columns', 'fixtures', 'labels', 'dims', 'lines', 'floors', 'zones', 'photos'].some((c) => (pr[c] || []).length) && !(u && u.src);
     const show = empty && !st.welcomeOff && st.view === 'plan' && st.mode === 'draw';
     $('#welcome').classList.toggle('hidden', !show);
     $('#hint').style.visibility = show ? 'hidden' : '';
