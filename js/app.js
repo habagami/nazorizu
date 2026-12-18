@@ -630,6 +630,7 @@
     floor: '床の範囲を指で囲む',
     dim: '測った2点の間をなぞる',
     line: '点線・破線を引く所を、端から端までなぞる(例: 上にある棚の線)',
+    trace: '下図の線で囲まれた形の中をタップ → その形を図形にします(便器・浴槽・流しなど)',
     shape: '自由に図形を描く: 形をなぞる(丸・曲がった線・L字など)。描いたあと点を引いて整えられる',
     linebox: '点線の枠(上にある棚・吊戸棚など)を、対角に囲む',
     text: '部屋名を入れる所をタップ',
@@ -830,7 +831,7 @@
       if (d.kind === 'vpt') {
         const sp = snapPoint(p);
         const np = sp || p;
-        d.el.pts[d.i] = { x: np.x, y: np.y };
+        Object.assign(d.el.pts[d.i], { x: np.x, y: np.y });
         st.temp = { snap: sp };
       } else if (d.kind === 'lend') {
         // 点線・実線の端を引く: 近くの壁の角に吸着し、まっすぐ(縦・横)にそろえる
@@ -925,7 +926,7 @@
           }
           e.x1 = o.x1 + ddx; e.y1 = o.y1 + ddy; e.x2 = o.x2 + ddx; e.y2 = o.y2 + ddy;
         } else if (o.pts) {
-          e.pts = o.pts.map((q) => ({ x: q.x + dx, y: q.y + dy }));
+          e.pts = o.pts.map((q) => Object.assign({}, q, { x: q.x + dx, y: q.y + dy }));
         } else {
           e.x = o.x + dx; e.y = o.y + dy;
           if (snapElement(d.f)) snapped = { x: e.x, y: e.y };
@@ -982,6 +983,7 @@
     }
     if (t === 'select') {
       if (a.drag && a.drag.kind === 'pan' && a.moved) return;
+      if (a.drag && a.drag.kind === 'vpt' && !a.moved) { cornerDialog(a.drag.el, a.drag.i, e); return; }
       if (a.drag && a.drag.kind !== 'pan' && a.moved) {
         if (a.drag.kind === 'end' && st.temp && st.temp.snap) delete a.drag.w['free' + a.drag.which];
         st.temp = null; // 吸着の印を消す
@@ -1013,6 +1015,7 @@
       handleLineStroke(a.pts, e);
       return;
     }
+    if (t === 'trace') { st.temp = null; renderOverlay(); traceAt(p, e); return; }
     if (t === 'shape') {
       // 丸のように、書き始めと書き終わりが近い形もあるので、なぞった道のりの長さで見る
       const pathLen = a.pts.reduce((sum, q, i) => (i ? sum + Math.hypot(q.x - a.pts[i - 1].x, q.y - a.pts[i - 1].y) : 0), 0) * view().zoom;
@@ -1554,6 +1557,83 @@
     focusFirst(dlg.dlg);
   }
 
+  // ---------- 下図トレース: 下図の閉じた線の中をタップすると、その形を自由図形にする ----------
+  const TRACE_SENS = [['ふつう', 140], ['薄い線も拾う', 185], ['濃い線だけ', 105]];
+  async function traceAt(p, anchor) {
+    const u = P().underlay;
+    if (!u || !u.src || !u.visible) { toast('下図がありません。先に間取り図を読み込んでください'); return; }
+    const sens = (st.last.traceSens || 0) % TRACE_SENS.length, thr = TRACE_SENS[sens][1];
+    toast('下図から形を取っています…');
+    let c = st.traceCache;
+    if (!c || c.src !== u.src) {
+      const img = new Image(); img.src = u.src;
+      try { await img.decode(); } catch (err) { toast('下図を読み取れませんでした'); return; }
+      const sc = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+      const W = Math.max(1, Math.round(img.naturalWidth * sc)), H = Math.max(1, Math.round(img.naturalHeight * sc));
+      const cvs = document.createElement('canvas'); cvs.width = W; cvs.height = H;
+      const cx = cvs.getContext('2d', { willReadFrequently: true });
+      cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H); cx.drawImage(img, 0, 0, W, H);
+      const dta = cx.getImageData(0, 0, W, H).data, gray = new Uint8Array(W * H);
+      for (let i = 0; i < W * H; i++) gray[i] = Math.round(0.299 * dta[i * 4] + 0.587 * dta[i * 4 + 1] + 0.114 * dta[i * 4 + 2]);
+      c = st.traceCache = { src: u.src, W, H, gray };
+    }
+    const { W, H, gray } = c;
+    const mmx = u.w * u.mmPerPx / W, mmy = u.h * (u.mmPerPxY || u.mmPerPx) / H; // 1画素あたりのmm
+    let sx = Math.round((p.x - u.x) / mmx), sy = Math.round((p.y - u.y) / mmy);
+    if (sx < 0 || sy < 0 || sx >= W || sy >= H) { toast('下図の上をタップしてください'); return; }
+    const isDark = (i) => gray[i] < thr;
+    if (isDark(sy * W + sx)) { // 線の上をタップしたときは、近くの明るい所を探す
+      let ok = false;
+      for (let r = 1; r <= 8 && !ok; r++) for (let dy = -r; dy <= r && !ok; dy++) for (let dx = -r; dx <= r && !ok; dx++) {
+        const x = sx + dx, y = sy + dy;
+        if (x >= 0 && y >= 0 && x < W && y < H && !isDark(y * W + x)) { sx = x; sy = y; ok = true; }
+      }
+      if (!ok) { toast('線の上です。囲みの中をタップしてください'); return; }
+    }
+    // 4方向で塗りつぶし(斜めの隙間は通さない)
+    const mask = new Uint8Array(W * H), stack = [sy * W + sx];
+    mask[stack[0]] = 1;
+    let area = 0;
+    while (stack.length) {
+      const i = stack.pop(); area++;
+      const x = i % W, y = (i - x) / W;
+      for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1]) if (j >= 0 && !mask[j] && !isDark(j)) { mask[j] = 1; stack.push(j); }
+      if (area > W * H * 0.3) { toast('囲みが閉じていません(線が途切れています)。「感度」を変えるか、「自由図形」でなぞってください'); return; }
+    }
+    if (area < 30) { toast('囲みが小さすぎます。もう少し大きい囲みの中をタップしてください'); return; }
+    // 輪郭をたどる(Moore近傍)
+    const dirs = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+    const at = (x, y) => x >= 0 && y >= 0 && x < W && y < H && mask[y * W + x] === 1;
+    let fx = -1, fy = -1;
+    outer: for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (mask[y * W + x]) { fx = x; fy = y; break outer; }
+    const pts = [[fx, fy]];
+    let cx0 = fx, cy0 = fy, b = 4, guard = 0;
+    while (guard++ < W * H * 4) {
+      let moved = false;
+      for (let k = 1; k <= 8; k++) {
+        const di = (b + k) % 8, nx = cx0 + dirs[di][0], ny = cy0 + dirs[di][1];
+        if (at(nx, ny)) {
+          const pv = dirs[(b + k - 1) % 8], px0 = cx0 + pv[0], py0 = cy0 + pv[1];
+          b = dirs.findIndex((d0) => d0[0] === px0 - nx && d0[1] === py0 - ny);
+          cx0 = nx; cy0 = ny; moved = true; break;
+        }
+      }
+      if (!moved) break;
+      if (cx0 === fx && cy0 === fy) break;
+      pts.push([cx0, cy0]);
+    }
+    let mm = pts.map(([x, y]) => ({ x: u.x + (x + 0.5) * mmx, y: u.y + (y + 0.5) * mmy }));
+    let tol = Math.max(6, 3 * Math.max(mmx, mmy));
+    let q = simplifyPts(mm, tol);
+    while (q.length > 80) { tol *= 1.4; q = simplifyPts(mm, tol); }
+    q = q.map((v) => ({ x: Math.round(v.x), y: Math.round(v.y) }));
+    if (q.length < 3) { toast('形がうまく取れませんでした'); return; }
+    shapeDialog(null, { pts: q, closed: true }, anchor, [{
+      label: `感度: ${TRACE_SENS[sens][0]}(変えて取り直す)`,
+      onClick: () => { st.last.traceSens = sens + 1; setTimeout(() => traceAt(p, anchor), 0); },
+    }]);
+  }
+
   // ---------- 自由図形(なぞった形を、折れ線・閉じた形・曲線にする) ----------
   // 線の点を間引く(Douglas-Peucker)
   function simplifyPts(pts, tol) {
@@ -1579,7 +1659,29 @@
     st.temp = null; renderOverlay();
     shapeDialog(null, { pts: q, closed }, e);
   }
-  function shapeDialog(sh, init, anchor) {
+  // 図形の角ひとつのR(丸み)
+  function cornerDialog(sh, i, anchor) {
+    const v = sh.pts[i];
+    const dlg = openDialog({
+      title: `この角のR(丸み) — 点${i + 1}/${sh.pts.length}`, anchor,
+      html: `<div class="row"><label class="f">R (mm・0で直角)<input name="r" class="big" inputmode="decimal" value="${Math.round(+v.r || 0)}"></label></div>
+        <label class="chk"><input type="checkbox" name="all">すべての角に同じRを入れる</label>
+        <div class="note">角の点を引いて動かすこともできます。長い辺の半分より大きいRは、その長さまでになります。</div>`,
+      buttons: [
+        { label: 'キャンセル' },
+        {
+          label: 'OK', cls: 'primary', onClick: (d) => {
+            const r = num(d.querySelector('[name=r]').value);
+            if (!(r >= 0)) { toast('0以上の数値で入力してください'); return false; }
+            if (d.querySelector('[name=all]').checked) sh.pts.forEach((q) => { q.r = r; }); else v.r = r;
+            commit();
+          },
+        },
+      ],
+    });
+    focusFirst(dlg.dlg);
+  }
+  function shapeDialog(sh, init, anchor, extra) {
     const isNew = !sh;
     const e = sh || Object.assign({ id: NZ.uid(), style: st.last.shapeStyle || 'solid', weight: st.last.shapeWeight || 2, fill: st.last.shapeFill || 'none', smooth: false, closed: false }, init);
     const opt = (map, cur) => Object.entries(map).map(([k, v]) => `<option value="${k}" ${String(k) === String(cur) ? 'selected' : ''}>${v}</option>`).join('');
@@ -1587,15 +1689,20 @@
       title: isNew ? '自由図形' : '自由図形の編集', anchor,
       html: `<div class="row"><label class="f">線の種類<select name="style">${opt(NZ.LINE_STYLES, e.style)}</select></label><label class="f">太さ<select name="weight">${opt(NZ.LINE_WEIGHTS, e.weight)}</select></label></div>
         <div class="row"><label class="f">中の塗り<select name="fill">${opt({ none: 'なし', white: '白', grey: 'うすいグレー' }, e.fill || 'none')}</select></label></div>
+        <div class="row"><label class="f">名前(図形の中に表示・空欄は表示なし)<input name="name" value="${esc(e.name || '')}" placeholder="例: トイレ"></label><label class="f">全部の角のR (mm・空欄は変えない)<input name="allr" inputmode="decimal" value=""></label></div>
         <label class="chk"><input type="checkbox" name="closed" ${e.closed ? 'checked' : ''}>端をつないで、閉じた形にする</label>
         <label class="chk"><input type="checkbox" name="smooth" ${e.smooth ? 'checked' : ''}>角をなめらかな曲線にする(丸い形・湯船など)</label>
-        <div class="note">描いたあと、選ぶと現れる丸い点を引いて形を整えられます。寸法は「寸法」ツールで入れてください。</div>`,
+        <div class="note">描いたあと、選ぶと現れる丸い点を引いて形を整えられます。点をタップすると、その角だけRを変えられます。寸法は「寸法」ツールで入れてください。</div>`,
       buttons: [
         ...(isNew ? [] : [{ label: '消す', cls: 'danger', onClick: () => { removeEl(e.id); st.sel = null; commit(); } }]),
+        ...(extra || []),
         { label: 'キャンセル', onClick: () => { st.temp = null; renderOverlay(); } },
         {
           label: 'OK', cls: 'primary', onClick: (d) => {
             const g = (n) => d.querySelector(`[name=${n}]`);
+            const ar = g('allr').value.trim();
+            if (ar !== '') { const rv = num(ar); if (!(rv >= 0)) { toast('Rは0以上の数値で入力してください'); return false; } e.pts.forEach((q) => { q.r = rv; }); }
+            e.name = g('name').value.trim();
             Object.assign(e, { style: g('style').value, weight: +g('weight').value || 2, fill: g('fill').value, closed: g('closed').checked, smooth: g('smooth').checked });
             st.last.shapeStyle = e.style; st.last.shapeWeight = e.weight; st.last.shapeFill = e.fill;
             if (isNew) P().shapes.push(e);
@@ -1752,7 +1859,7 @@
     for (const l of p.labels) { l.x = sx(l.x); l.y = sy(l.y); }
     for (const ph of p.photos || []) { ph.x = sx(ph.x); ph.y = sy(ph.y); }
     for (const d of p.dims) { d.x1 = sx(d.x1); d.y1 = sy(d.y1); d.x2 = sx(d.x2); d.y2 = sy(d.y2); }
-    for (const sh of p.shapes || []) sh.pts = sh.pts.map((q) => ({ x: sx(q.x), y: sy(q.y) }));
+    for (const sh of p.shapes || []) sh.pts = sh.pts.map((q) => Object.assign({}, q, { x: sx(q.x), y: sy(q.y) }));
     for (const l of p.lines || []) { if (l.rect) { l.x = sx(l.x); l.y = sy(l.y); l.w *= kx; l.h *= ky; } else { l.x1 = sx(l.x1); l.y1 = sy(l.y1); l.x2 = sx(l.x2); l.y2 = sy(l.y2); } }
     for (const z of [...p.zones, ...p.floors]) { z.x = sx(z.x); z.y = sy(z.y); z.w *= kx; z.h *= ky; }
     p.grid.xs = p.grid.xs.map(sx); p.grid.ys = p.grid.ys.map(sy);
@@ -1796,7 +1903,12 @@
     const typeOpts = cats.map((c) => `<optgroup label="${NZ.FIXTURE_CATS[c]}">` + Object.entries(NZ.FIXTURE_TYPES).filter(([k]) => NZ.fixtureGroup(k) === c).map(([k, v]) => `<option value="${k}" ${k === e.type ? 'selected' : ''}>${v.label}</option>`).join('') + '</optgroup>').join('');
     let shape = e.shape;
     // 種類ごとの細かい設定(口数・タンクの位置など)の入力欄
-    const optHtml = (type, cur) => ((NZ.FIXTURE_TYPES[type] || {}).opts || []).map((o) => {
+    const optHtml = (type, cur) => ((NZ.FIXTURE_TYPES[type] || {}).opts || []).filter((o) => {
+      const at = (k) => (cur && cur[k] !== undefined ? cur[k] : ((NZ.FIXTURE_TYPES[type].opts || []).find((x) => x.key === k) || {}).def);
+      if (o.when && !Object.entries(o.when).every(([k, v]) => String(at(k)) === String(v))) return false;
+      if (o.unless && Object.entries(o.unless).some(([k, v]) => String(at(k)) === String(v))) return false;
+      return true;
+    }).map((o) => {
       const v = cur && cur[o.key] !== undefined ? cur[o.key] : o.def;
       return o.num
         ? `<label class="f">${o.label}<input name="opt-${o.key}" inputmode="decimal" value="${esc(String(v))}"></label>`
@@ -1810,7 +1922,7 @@
         <div class="search-res"></div>` : ''}
         <div class="row"><label class="f">幅 W (mm)<input name="w" inputmode="decimal" value="${Math.round(e.w)}"></label><label class="f">奥行 D (mm)<input name="d" inputmode="decimal" value="${Math.round(e.d)}"></label><label class="f">高さ H (mm)<input name="h" inputmode="decimal" value="${Math.round(e.h || 0)}"></label></div>
         <div class="row opt-row">${optHtml(e.type, e.opt)}</div>
-        <div class="row"><label class="f">向き(背面の方向)<select name="rot">${[[0, '上(背面が上)'], [90, '右'], [180, '下'], [270, '左']].map(([v, l]) => `<option value="${v}" ${+e.rot === v ? 'selected' : ''}>${l}</option>`).join('')}${[0, 90, 180, 270].includes(+e.rot) ? '' : `<option value="${e.rot}" selected>${e.rot}°</option>`}</select></label><label class="f">表示名(空欄=種類名)<input name="label" value="${esc(e.label || '')}"></label></div>`,
+        <div class="row"><label class="f">向き(背面の方向)<select name="rot">${[[0, '上(背面が上)'], [90, '右'], [180, '下'], [270, '左'], [45, '右上(斜め)'], [135, '右下(斜め)'], [225, '左下(斜め)'], [315, '左上(斜め)']].map(([v, l]) => `<option value="${v}" ${+e.rot === v ? 'selected' : ''}>${l}</option>`).join('')}${[0, 90, 180, 270].includes(+e.rot) ? '' : `<option value="${e.rot}" selected>${e.rot}°</option>`}</select></label><label class="f">表示名(空欄=種類名)<input name="label" value="${esc(e.label || '')}"></label></div>`,
       buttons: [
         ...(isNew ? [] : [{ label: '消す', cls: 'danger', onClick: () => { removeEl(e.id); st.sel = null; commit(); } }]),
         { label: 'キャンセル' },
@@ -1821,13 +1933,7 @@
             if (!(w > 0 && dd > 0)) { toast('幅と奥行を入力してください'); return false; }
             Object.assign(e, { type: g('type'), w, d: dd, h: num(g('h')) || 0, rot: +g('rot') || 0, model: g('model').trim(), label: g('label').trim() });
             if (shape === 'round' && e.type === 'table') e.shape = 'round'; else delete e.shape;
-            const opt = {};
-            for (const o of (NZ.FIXTURE_TYPES[e.type].opts || [])) {
-              const el = d.querySelector(`[name=opt-${o.key}]`);
-              if (!el) continue;
-              if (o.num) opt[o.key] = num(el.value) || o.def;
-              else { const ch = o.choices.find((c) => String(c[0]) === el.value); opt[o.key] = ch ? ch[0] : el.value; }
-            }
+            const opt = Object.assign({}, e.opt, readOpts());
             if (Object.keys(opt).length) e.opt = opt; else delete e.opt;
             delete e.detected;
             if (NZ.fixtureCat(e.type) === 'equip') st.last.fixtureType = e.type; else st.last.furnitureType = e.type;
@@ -1839,6 +1945,20 @@
       ],
     });
     const d = dlg.dlg;
+    // 種類の設定を読み取る(欄が見えているものだけ)
+    const readOpts = () => {
+      const opt = {};
+      for (const o of (NZ.FIXTURE_TYPES[d.querySelector('[name=type]').value].opts || [])) {
+        const el = d.querySelector(`[name=opt-${o.key}]`);
+        if (!el) continue;
+        if (o.num) { const n = parseFloat(String(el.value).replace(/[０-９．－]/g, (c) => ({ '．': '.', '－': '-' }[c] || String.fromCharCode(c.charCodeAt(0) - 0xfee0)))); opt[o.key] = isNaN(n) ? o.def : n; }
+        else { const ch = o.choices.find((c) => String(c[0]) === el.value); opt[o.key] = ch ? ch[0] : el.value; }
+      }
+      return opt;
+    };
+    d.querySelector('.opt-row').addEventListener('change', (ev) => {
+      if (ev.target.name === 'opt-tank') d.querySelector('.opt-row').innerHTML = optHtml(d.querySelector('[name=type]').value, Object.assign({}, e.opt, readOpts()));
+    });
     const fillPresets = () => {
       const t = d.querySelector('[name=type]').value;
       d.querySelector('[name=preset]').innerHTML = '<option value="">— 選択 —</option>' + NZ.FIXTURE_TYPES[t].presets.map((p, i) => `<option value="${i}">${p.name} (${p.w}×${p.d})</option>`).join('');
@@ -2123,7 +2243,7 @@
       const c = JSON.parse(JSON.stringify(e));
       c.id = NZ.uid();
       const dd = 300;
-      if (c.pts) c.pts = c.pts.map((q) => ({ x: q.x + dd, y: q.y + dd })); else if ('x1' in c) { c.x1 += dd; c.y1 += dd; c.x2 += dd; c.y2 += dd; } else { c.x += dd; c.y += dd; }
+      if (c.pts) c.pts = c.pts.map((q) => Object.assign({}, q, { x: q.x + dd, y: q.y + dd })); else if ('x1' in c) { c.x1 += dd; c.y1 += dd; c.x2 += dd; c.y2 += dd; } else { c.x += dd; c.y += dd; }
       P()[f.coll].push(c);
       st.sel = c.id;
       commit();

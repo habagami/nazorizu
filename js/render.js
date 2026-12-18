@@ -367,6 +367,14 @@
       case 'toilet': {
         // タンクの位置(奥・左・右・手前・なし)で、便器の形を組み立てる
         const pos = NZ.fixtureOpt(f, 'tank'), tl0 = +NZ.fixtureOpt(f, 'tankLen') || 220;
+        if (pos === 'free') {
+          const o = (k) => +NZ.fixtureOpt(f, k) || 0;
+          const tW = o('tankW'), tL = o('tankL'), tX = o('tankX'), tY = y0 + o('tankY'), ang = o('tankAng');
+          const bW = Math.max(50, o('bowlW')), bL = Math.max(50, o('bowlL')), bX = o('bowlX'), bY = y0 + o('bowlY');
+          s = (tW > 0 && tL > 0 ? `<rect x="${r2(tX - tW / 2)}" y="${r2(tY - tL / 2)}" width="${r2(tW)}" height="${r2(tL)}" rx="30" transform="rotate(${r2(ang)} ${r2(tX)} ${r2(tY)})" class="nz-fx"/>` : '')
+            + `<ellipse cx="${r2(bX)}" cy="${r2(bY)}" rx="${r2(bW / 2)}" ry="${r2(bL / 2)}" class="nz-fx"/><ellipse cx="${r2(bX)}" cy="${r2(bY + bL * 0.04)}" rx="${r2(bW * 0.31)}" ry="${r2(bL * 0.33)}" class="nz-fx-in"/>`;
+          break;
+        }
         const side = pos === 'left' || pos === 'right', corner = pos === 'cornerR' || pos === 'cornerL';
         const tank = pos === 'none' || corner ? 0 : Math.min(tl0, (side ? w : d) * 0.45);
         // 便器を置く範囲(タンクを除いた残り)
@@ -466,6 +474,26 @@
     const P = (i) => (sh.closed ? q[(i + q.length) % q.length] : q[Math.max(0, Math.min(q.length - 1, i))]);
     let d = `M${r2(q[0].x)},${r2(q[0].y)}`;
     const n = sh.closed ? q.length : q.length - 1;
+    if (!(sh.smooth && q.length > 2) && q.some((v) => +v.r > 0)) {
+      // 角ごとのR(丸み): 前後の辺の長さの半分まで
+      const cn = q.map((v, i) => {
+        if (!(+v.r > 0) || (!sh.closed && (i === 0 || i === q.length - 1))) return null;
+        const pv = P(i - 1), nx = P(i + 1);
+        const d1 = Math.hypot(pv.x - v.x, pv.y - v.y), d2 = Math.hypot(nx.x - v.x, nx.y - v.y);
+        if (d1 < 1 || d2 < 1) return null;
+        const v1 = { x: (pv.x - v.x) / d1, y: (pv.y - v.y) / d1 }, v2 = { x: (nx.x - v.x) / d2, y: (nx.y - v.y) / d2 };
+        const th = Math.acos(Math.max(-1, Math.min(1, v1.x * v2.x + v1.y * v2.y)));
+        if (th > Math.PI - 0.02 || th < 0.02) return null;
+        const t = Math.min(v.r / Math.tan(th / 2), d1 / 2, d2 / 2), rr = t * Math.tan(th / 2);
+        return { a: { x: v.x + v1.x * t, y: v.y + v1.y * t }, b: { x: v.x + v2.x * t, y: v.y + v2.y * t }, r: rr, sw: -(v1.x * v2.y - v1.y * v2.x) > 0 ? 1 : 0 };
+      });
+      const arc = (c) => `L${r2(c.a.x)},${r2(c.a.y)}A${r2(c.r)},${r2(c.r)} 0 0 ${c.sw} ${r2(c.b.x)},${r2(c.b.y)}`;
+      d = cn[0] ? `M${r2(cn[0].b.x)},${r2(cn[0].b.y)}` : d;
+      for (let i = 1; i < q.length; i++) d += cn[i] ? arc(cn[i]) : `L${r2(q[i].x)},${r2(q[i].y)}`;
+      if (sh.closed) d += cn[0] ? arc(cn[0]) + 'Z' : 'Z';
+      const nm0 = sh.name ? `<text x="${r2(q.reduce((s0, v) => s0 + v.x, 0) / q.length)}" y="${r2(q.reduce((s0, v) => s0 + v.y, 0) / q.length)}" text-anchor="middle" font-size="${r2(2.2 * S)}" fill="#111" font-family="${FONT}">${esc(sh.name)}</text>` : '';
+      return `<g data-id="${sh.id}" class="nz-shape"><path d="${d}" ${a}/>${nm0}</g>`;
+    }
     for (let i = 0; i < n; i++) {
       if (sh.smooth && q.length > 2) {
         const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
@@ -473,7 +501,8 @@
       } else { const p2 = P(i + 1); d += `L${r2(p2.x)},${r2(p2.y)}`; }
     }
     if (sh.closed) d += 'Z';
-    return `<g data-id="${sh.id}" class="nz-shape"><path d="${d}" ${a}/></g>`;
+    const nm = sh.name ? `<text x="${r2(q.reduce((s0, v) => s0 + v.x, 0) / q.length)}" y="${r2(q.reduce((s0, v) => s0 + v.y, 0) / q.length)}" text-anchor="middle" font-size="${r2(2.2 * S)}" fill="#111" font-family="${FONT}">${esc(sh.name)}</text>` : '';
+    return `<g data-id="${sh.id}" class="nz-shape"><path d="${d}" ${a}/>${nm}</g>`;
   }
   // バルコニーの手すりの厚さ(上・右・下・左)。未設定の辺は従来の厚さ
   NZ.balconyBand = (fl) => {
@@ -739,7 +768,7 @@
     if (o.photos !== false) for (const ph of p.photos || []) photos += photoSymbol(ph, S);
     const ts = NZ.textScale(p);
     const sized = (svg) => (ts === 1 ? svg : svg.replace(/font-size="([\d.]+)"/g, (m, v) => `font-size="${r2(v * ts)}"`));
-    return `<g class="${o.prefix}-root">` + NZ.styleBlock(S, o.prefix) + sized(floors + zones) + grid + `<g>${outl}</g><g>${fill}</g><g>${hatch}</g>` + shp + sym + sized(fx + dims + labels) + lns + photos + det + '</g>';
+    return `<g class="${o.prefix}-root">` + NZ.styleBlock(S, o.prefix) + sized(floors + zones) + grid + `<g>${outl}</g><g>${fill}</g><g>${hatch}</g>` + sized(shp) + sym + sized(fx + dims + labels) + lns + photos + det + '</g>';
   };
 
   // ---------- 用紙(図面枠・表題欄・スケールバー) ----------
