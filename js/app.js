@@ -171,7 +171,7 @@
       const u = P().underlay;
       $('#info').textContent = `縮尺 1/${st.S}${P().meta.scale === 'auto' ? '(自動)' : ''}  表示 ${Math.round(v.zoom * 1000) / 10}%${u ? (u.calibrated ? '  下図:縮尺合せ済' : '  下図:縮尺未設定') : ''}`;
     } else {
-      $('#info').textContent = `用紙 ${P().meta.paper}  縮尺 1/${st.S}`;
+      $('#info').textContent = `用紙 ${P().meta.paper}${P().meta.orient === 'portrait' ? '(縦)' : '(横)'}  縮尺 1/${st.S}`;
     }
   }
   function fitView() {
@@ -179,7 +179,7 @@
     const v = view();
     let b;
     if (st.mode === 'sheet') {
-      const [W, H] = NZ.PAPERS[P().meta.paper] || NZ.PAPERS.A3;
+      const [W, H] = NZ.paperSize(P().meta);
       b = { x0: 0, y0: 0, x1: W, y1: H };
     } else {
       b = NZ.annotatedBBox(P(), st.S);
@@ -1559,6 +1559,7 @@
 
   // ---------- 下図トレース: 下図の閉じた線の中をタップすると、その形を自由図形にする ----------
   const TRACE_SENS = [['ふつう', 140], ['薄い線も拾う', 185], ['濃い線だけ', 105]];
+  const TRACE_FINE = [['標準', 1], ['細かい', 0.5], ['粗い', 2.5]];
   async function traceAt(p, anchor) {
     const u = P().underlay;
     if (!u || !u.src || !u.visible) { toast('下図がありません。先に間取り図を読み込んでください'); return; }
@@ -1568,7 +1569,7 @@
     if (!c || c.src !== u.src) {
       const img = new Image(); img.src = u.src;
       try { await img.decode(); } catch (err) { toast('下図を読み取れませんでした'); return; }
-      const sc = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+      const sc = Math.min(1, 3200 / Math.max(img.naturalWidth, img.naturalHeight));
       const W = Math.max(1, Math.round(img.naturalWidth * sc)), H = Math.max(1, Math.round(img.naturalHeight * sc));
       const cvs = document.createElement('canvas'); cvs.width = W; cvs.height = H;
       const cx = cvs.getContext('2d', { willReadFrequently: true });
@@ -1622,14 +1623,27 @@
       if (cx0 === fx && cy0 === fy) break;
       pts.push([cx0, cy0]);
     }
-    let mm = pts.map(([x, y]) => ({ x: u.x + (x + 0.5) * mmx, y: u.y + (y + 0.5) * mmy }));
-    let tol = Math.max(6, 3 * Math.max(mmx, mmy));
-    let q = simplifyPts(mm, tol);
-    while (q.length > 80) { tol *= 1.4; q = simplifyPts(mm, tol); }
+    // 画素のギザギザをならしてから、点を間引く
+    const nP = pts.length, win = Math.min(3, Math.floor(nP / 8));
+    const sm = pts.map((_, i) => {
+      let sx2 = 0, sy2 = 0;
+      for (let k = -win; k <= win; k++) { const v = pts[(i + k + nP * 4) % nP]; sx2 += v[0]; sy2 += v[1]; }
+      return [sx2 / (2 * win + 1), sy2 / (2 * win + 1)];
+    });
+    let mm = sm.map(([x, y]) => ({ x: u.x + (x + 0.5) * mmx, y: u.y + (y + 0.5) * mmy }));
+    const fine = TRACE_FINE[(st.last.traceFine || 0) % TRACE_FINE.length];
+    let tol = Math.max(2, 1.6 * Math.max(mmx, mmy)) * fine[1];
+    let q = simplifyPts(mm.concat([mm[0]]), tol);
+    q.pop();
+    while (q.length > 220) { tol *= 1.3; q = simplifyPts(mm.concat([mm[0]]), tol); q.pop(); }
     q = q.map((v) => ({ x: Math.round(v.x), y: Math.round(v.y) }));
     if (q.length < 3) { toast('形がうまく取れませんでした'); return; }
+    const fi = (st.last.traceFine || 0) % TRACE_FINE.length;
     shapeDialog(null, { pts: q, closed: true }, anchor, [{
-      label: `感度: ${TRACE_SENS[sens][0]}(変えて取り直す)`,
+      label: `細かさ: ${TRACE_FINE[fi][0]}`,
+      onClick: () => { st.last.traceFine = fi + 1; setTimeout(() => traceAt(p, anchor), 0); },
+    }, {
+      label: `感度: ${TRACE_SENS[sens][0]}`,
       onClick: () => { st.last.traceSens = sens + 1; setTimeout(() => traceAt(p, anchor), 0); },
     }]);
   }
@@ -2763,6 +2777,23 @@
   }
 
   // ---------- 図面情報・設定 ----------
+  // 用紙・向き・縮尺だけを選ぶ小さな画面(下の「縮尺 1/100」をタップ)
+  function paperDialog(anchor) {
+    const m = P().meta;
+    openDialog({
+      title: '用紙・向き・縮尺', anchor,
+      html: `<div class="row"><label class="f">用紙<select name="paper">${Object.keys(NZ.PAPERS).map((k) => `<option ${m.paper === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+        <label class="f">向き<select name="orient"><option value="landscape" ${m.orient !== 'portrait' ? 'selected' : ''}>横</option><option value="portrait" ${m.orient === 'portrait' ? 'selected' : ''}>縦</option></select></label></div>
+        <div class="row"><label class="f">縮尺<select name="scale"><option value="auto" ${m.scale === 'auto' ? 'selected' : ''}>自動(用紙に収まる縮尺)</option>${NZ.SCALES.map((s) => `<option value="${s}" ${+m.scale === s ? 'selected' : ''}>1/${s}</option>`).join('')}</select></label></div>
+        <div class="note">いまの自動の縮尺は 1/${NZ.sheetScale(P())} です。固定すると、図が用紙に収まらないことがあります。</div>`,
+      buttons: [
+        { label: 'キャンセル' },
+        { label: 'OK', cls: 'primary', onClick: (d) => { for (const k of ['paper', 'orient', 'scale']) m[k] = d.querySelector(`[name=${k}]`).value; commit(); fitView(); } },
+      ],
+    });
+  }
+  $('#info').style.cursor = 'pointer';
+  $('#info').addEventListener('click', (e) => paperDialog(e));
   function titleDialog() {
     const m = P().meta;
     const f = (name, label, val, attrs = '') => `<label class="f">${label}<input name="${name}" value="${esc(val ?? '')}" ${attrs}></label>`;
@@ -2772,6 +2803,7 @@
         <div class="row">${f('title', '図面名', m.title)}${f('drawingNo', '図面番号', m.drawingNo)}</div>
         <div class="row"><label class="f">縮尺<select name="scale"><option value="auto" ${m.scale === 'auto' ? 'selected' : ''}>自動(用紙に収まる縮尺)</option>${NZ.SCALES.map((s) => `<option value="${s}" ${+m.scale === s ? 'selected' : ''}>1/${s}</option>`).join('')}</select></label>
           <label class="f">用紙<select name="paper">${Object.keys(NZ.PAPERS).map((k) => `<option ${m.paper === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+          <label class="f">用紙の向き<select name="orient"><option value="landscape" ${m.orient !== 'portrait' ? 'selected' : ''}>横</option><option value="portrait" ${m.orient === 'portrait' ? 'selected' : ''}>縦</option></select></label>
           ${f('date', '作成日', m.date, 'type="date"')}</div>
         <div class="row">${f('author', '図面作成者', m.author)}${f('license', '許認可番号(建築士登録・建設業許可など)', m.license)}</div>
         <div class="row">${f('company', '会社名', m.company)}${f('companySub', '会社住所・TEL など', m.companySub)}</div>
@@ -2783,7 +2815,7 @@
         {
           label: 'OK', cls: 'primary', onClick: (d) => {
             const g = (n) => d.querySelector(`[name=${n}]`);
-            for (const k of ['name', 'title', 'drawingNo', 'scale', 'paper', 'date', 'author', 'license', 'company', 'companySub', 'note']) m[k] = g(k).value;
+            for (const k of ['name', 'title', 'drawingNo', 'scale', 'paper', 'orient', 'date', 'author', 'license', 'company', 'companySub', 'note']) m[k] = g(k).value;
             m.north = num(g('north').value) || 0;
             m.printZones = g('printZones').checked;
             if (g('saveDefault').checked) {

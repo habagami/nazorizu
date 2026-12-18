@@ -342,7 +342,7 @@
   // 用紙1枚に A〜D面を 2×2 で並べる
   NZ.renderElevationSheet = function (p, room) {
     const m = p.meta;
-    const [W, H] = NZ.PAPERS[m.paper] || NZ.PAPERS.A3;
+    const [W, H] = NZ.paperSize(m);
     const M = 10, TB = 40;
     const ef = NZ.elevFaces(p, room);
     const ok = ef.faces.filter((f) => !f.missing);

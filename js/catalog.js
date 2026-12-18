@@ -82,7 +82,7 @@
         { name: 'タンクレス', w: 400, d: 700, h: 550, opt: { tank: 'none' } },
       ],
       opts: [
-        { key: 'tank', label: 'タンクの位置', def: 'back', choices: [['back', '奥(壁側)'], ['cornerR', '奥の右の角(斜め)'], ['cornerL', '奥の左の角(斜め)'], ['left', '左側'], ['right', '右側'], ['front', '手前'], ['none', 'なし(タンクレス)'], ['free', '自由に置く(位置・角度を数字で)']] },
+        { key: 'tank', label: 'タンクの位置', def: 'back', choices: [['back', '奥(壁側)'], ['cornerR', '奥の右の角(斜め・向きが上のとき)'], ['cornerL', '奥の左の角(斜め・向きが上のとき)'], ['left', '左側'], ['right', '右側'], ['front', '手前'], ['none', 'なし(タンクレス)'], ['free', '自由に置く(位置・角度を数字で)']] },
         { key: 'tankLen', label: 'タンクの大きさ(mm)', def: 220, num: true, unless: { tank: 'free' } },
         { key: 'tankW', label: 'タンクの幅(mm)', def: 380, num: true, when: { tank: 'free' } },
         { key: 'tankL', label: 'タンクの厚み(mm)', def: 200, num: true, when: { tank: 'free' } },
@@ -292,4 +292,9 @@
 
   NZ.PAPERS = { A4: [297, 210], A3: [420, 297], A2: [594, 420] };
   NZ.SCALES = [10, 20, 30, 50, 100, 150, 200];
+  // 用紙の大きさ(向きを反映): meta.orient が 'portrait' なら縦長
+  NZ.paperSize = function (m) {
+    const [W, H] = NZ.PAPERS[m.paper] || NZ.PAPERS.A3;
+    return m.orient === 'portrait' ? [H, W] : [W, H];
+  };
 })();

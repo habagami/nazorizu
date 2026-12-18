@@ -385,7 +385,7 @@
         else if (pos === 'right') { bw -= tank; tk = rect(x0 + w - tank, y0, tank, d, 'nz-fx', 30); }
         if (corner) {
           // 奥の角に斜めに置いたタンク(長い辺を45°に向ける)
-          const sg = pos === 'cornerR' ? 1 : -1, tw = Math.min(w * 0.62, 400), th = Math.min(tl0, d * 0.3);
+          const sg = pos === 'cornerR' ? 1 : -1, tw = Math.min(w * 0.78, 340), th = Math.min(tl0 * 0.75, tw * 0.48);
           const kk = ((tw + th) / 2) * 0.7071, ccx = sg * (w / 2 - kk), ccy = y0 + kk;
           tk = `<rect x="${r2(ccx - tw / 2)}" y="${r2(ccy - th / 2)}" width="${r2(tw)}" height="${r2(th)}" rx="30" transform="rotate(${sg * 45} ${r2(ccx)} ${r2(ccy)})" class="nz-fx"/>`;
           by0 += d * 0.12; bh -= d * 0.12; bx0 += sg > 0 ? 0 : w * 0.08; bw -= w * 0.08;
@@ -779,7 +779,7 @@
   }
 
   NZ.sheetScale = function (p) {
-    const [W, H] = NZ.PAPERS[p.meta.paper] || NZ.PAPERS.A3;
+    const [W, H] = NZ.paperSize(p.meta);
     if (p.meta.scale !== 'auto' && +p.meta.scale) return +p.meta.scale;
     const aw = W - 20 - 6, ah = H - 20 - 40 - 6;
     for (const S of NZ.SCALES) {
@@ -822,7 +822,7 @@
       return r;
     };
     s += pair('図面名', m.title, '図面番号', m.drawingNo);
-    s += pair('縮尺', `1/${S} (${m.paper})`, '作成日', (m.date || '').replace(/-/g, '.'));
+    s += pair('縮尺', `1/${S} (${m.paper}${m.orient === 'portrait' ? '・縦' : ''})`, '作成日', (m.date || '').replace(/-/g, '.'));
     s += pair('作成者', m.author, '許認可番号', m.license);
     // スケールバー
     const leftW = x0 - M;
@@ -859,7 +859,7 @@
 
   NZ.renderSheet = function (p, opts = {}) {
     const m = p.meta;
-    const [W, H] = NZ.PAPERS[m.paper] || NZ.PAPERS.A3;
+    const [W, H] = NZ.paperSize(m);
     const S = NZ.sheetScale(p);
     const TB = 40, M = 10;
     const area = { x: M, y: M, w: W - 2 * M, h: H - 2 * M - TB };
