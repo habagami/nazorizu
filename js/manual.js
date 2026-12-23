@@ -23,6 +23,19 @@
     for (const [phrase, id] of M.index) { const s = dice(q, grams(norm(phrase.replace(FILL, '')))); if (s > score) { score = s; best = id; } }
     return best;
   }
+  // 設備・家具の名前が入った質問は、操作の言葉より名前を優先する
+  const EQ=/ユニットバス|風呂|浴室|浴槽|バスタブ|キッチン|流し|台所|トイレ|便器|洗面|洗濯機|冷蔵庫|シンク|コンロ|調理台|給湯器|湯沸|テーブル|椅子|いす|ソファ|ベッド|デスク|机|テレビ|棚|下駄箱|靴箱|カウンター|収納|家具|設備|部品/;
+  function eqIds(n){const out={};
+    // 「サイズを変える」だけで「出力サイズ」のページに飛ばないようにする
+    if(!/出力|印刷|用紙|紙|A3|A4|縮尺|表題/.test(n))out['P-01']=-3;
+    if(!/写真|展開|パース|見積/.test(n)){if(/柱/.test(n)&&!/記号|通り/.test(n))out['W-04']=4;if(/ベランダ|バルコニー|手すり/.test(n))out['X-01']=4;if(/床/.test(n))out['F-05']=2;
+      if(/ドア|扉|引き?戸|建具/.test(n)&&/向き|開く方向|開き方|開く側|吊元/.test(n))out['O-02']=4}
+    if(!EQ.test(n)||/印刷|出力|見積|単価|金額|パース|展開|写真|CAD|DXF|下図|水回り|範囲|囲|区切|あたり|床|点線|トレース|室名|部屋|仕上|色/.test(n))return out;
+    if(/タンク/.test(n))return Object.assign(out,{'F-03':4});
+    if(/四隅|自由|変形|斜め/.test(n))return Object.assign(out,{'F-03b':4});
+    if(/旧式|古い|昔|部品|一つずつ|1つずつ/.test(n))return Object.assign(out,{'F-02':4});
+    if(/消|削除/.test(n))return Object.assign(out,{'B-03':4,'F-01':2});
+    return Object.assign(out,{'F-01':4,'B-04':/サイズ|大きさ|寸法|幅|奥行|高さ|直|変え|動か|移動|ずら|向き|回/.test(n)?2:0})}
   function rank(q) {
     const n = q.normalize('NFKC');
     const c = norm(SYN.reduce((a, [re, w]) => a.replace(re, w), n).replace(FILL, '')) || norm(n), g = grams(c);
@@ -32,11 +45,11 @@
       for (const k of g) { const w = Math.log((docs.length + 1) / (df(k) + 1)); v += w * ((x.h.includes(k) ? 5 : 0) + (x.s.includes(k) ? 3 : 0) + (x.b.includes(k) ? 1 : 0)); }
       base[x.id] = v; max = Math.max(max, v);
     }
-    const dr = doorId(n), ix = indexId(n);
+    const eq = eqIds(n), dr = doorId(n), ix = indexId(n);
     return docs.map((d) => {
       let al = 0;
       for (const p of M.alias[d.id] || []) { const m = norm(p.replace(FILL, '')); let s = dice(g, grams(m)); if (m && c.includes(m)) s = Math.max(s, Math.min(1, 0.4 + m.length * 0.1)); al = Math.max(al, s); }
-      return { id: d.id, n: (max ? base[d.id] / max : 0) + 2.5 * al + (d.id === dr ? 0.8 : 0) + (d.id === ix ? 0.6 : 0) };
+      return { id: d.id, n: (max ? base[d.id] / max : 0) + 2.5 * al + (d.id === dr ? 0.8 : 0) + (d.id === ix ? 0.6 : 0) + (eq[d.id] || 0) };
     }).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 4).map((x) => byId(x.id));
   }
 
