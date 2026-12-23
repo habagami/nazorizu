@@ -549,3 +549,42 @@ label.chk input { width: 24px; height: 24px; accent-color: var(--shu); }
 .ts-row button { width: 36px; height: 36px; border-radius: 8px; border: 1px solid #ccc; background: #fff; font-size: 18px; }
 .ts-row b { min-width: 3.6em; text-align: center; }
 .layers { max-height: calc(100% - 80px); overflow-y: auto; }
+
+/* ================= マニュアル小窓 ================= */
+#app.with-manual { grid-template-columns: 92px minmax(0, 1fr) clamp(260px, 30vw, 380px); grid-template-areas: "top top top" "tools stage manual" "status status status"; }
+#manual { grid-area: manual; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--panel); border-left: 1px solid var(--line); }
+.mn-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 0 12px; font-size: 15px; }
+.mn-head b { flex: 1; }
+.mn-head button, #mn-form button { border: 0; background: var(--kinari); border-radius: 10px; height: 40px; min-width: 40px; padding: 0 10px; font-weight: 700; font-size: 14px; cursor: pointer; white-space: nowrap; }
+#mn-form { display: flex; gap: 6px; padding: 6px 8px; }
+#mn-q { flex: 1; min-width: 0; height: 40px; font: inherit; font-size: 16px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; }
+#mn-mic.on { background: var(--shu); color: #fff; }
+#mn-cand { display: flex; gap: 6px; align-items: center; overflow-x: auto; padding: 0 8px; flex: none; }
+#mn-cand:not(:empty) { padding-bottom: 6px; }
+#mn-cand span { font-size: 12px; color: var(--muted); white-space: nowrap; }
+#mn-cand button { flex: none; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 10px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+#mn-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px 24px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.7; }
+#mn-body .mn-title { font-size: 16px; margin: 8px 0; line-height: 1.4; }
+#mn-body .mn-title small { display: block; font-size: 11px; color: var(--muted); font-weight: 500; }
+#mn-body h3 { font-size: 14px; margin: 14px 0 6px; }
+#mn-body figure { margin: 8px 0; } #mn-body img { display: block; max-width: 100%; height: auto; margin: 0 auto; border: 1px solid var(--line); border-radius: 8px; }
+#mn-body figure.tall img { max-width: 75%; }
+#mn-body figcaption { font-size: 11px; color: var(--muted); text-align: center; }
+#mn-body ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 8px 0; }
+#mn-body ol.steps > li { counter-increment: s; position: relative; padding-left: 28px; margin-bottom: 8px; }
+#mn-body ol.steps > li::before { content: counter(s); position: absolute; left: 0; top: 3px; width: 20px; height: 20px; border-radius: 5px; background: var(--ink); color: #fff; font-weight: 800; font-size: 12px; line-height: 20px; text-align: center; }
+#mn-body .sum, #mn-body .box, #mn-body .tb { background: var(--kinari); border-radius: 10px; padding: 8px 10px; margin: 8px 0; }
+#mn-body .sum b { color: var(--shu); margin-right: 8px; }
+#mn-body .box.warn { background: #FCEAE3; }
+#mn-body .box b.t { display: block; }
+#mn-body ul { padding-left: 18px; margin: 6px 0; }
+#mn-body table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 8px 0; }
+#mn-body th, #mn-body td { border-bottom: 1px solid var(--line); padding: 5px 4px; text-align: left; vertical-align: top; }
+#mn-body .mk { display: inline-block; width: 18px; height: 18px; border-radius: 50%; background: var(--shu); color: #fff; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; }
+.mn-lead { color: var(--muted); }
+.mn-toc button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 10px 2px; font-size: 13px; cursor: pointer; }
+@media (max-width: 640px) {
+  #app.with-manual { grid-template-columns: 74px minmax(0, 1fr); grid-template-rows: 58px 1fr 45% 60px; grid-template-areas: "top top" "tools stage" "manual manual" "status status"; }
+  #manual { border-left: 0; border-top: 1px solid var(--line); }
+}
+@media print { #manual { display: none !important; } }
